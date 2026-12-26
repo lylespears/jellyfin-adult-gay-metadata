@@ -7,13 +7,13 @@ Two independently installable metadata providers for Jellyfin Server **12.4**. E
 1. Open **Dashboard → Plugins → Repositories** and add a repository named **GEVI and IAFD**. Paste this URL in the repository URL field.
 
    ```text
-   https://github.com/lylespears/jellyfin-adult-metadata/releases/latest/download/manifest.json
+   https://github.com/lylespears/jellyfin-adult-gay-metadata/releases/latest/download/manifest.json
    ```
 
 2. Open the plugin **Catalog**, install **GEVI**, **IAFD**, or both, then restart Jellyfin.
 3. In **Dashboard → Libraries**, open **Manage library** for the intended **Movies** library. Under **Metadata downloaders (Movies)**, enable the providers you want and drag them into your preferred order. Put GEVI or IAFD above TMDb if you want Jellyfin to try that source first. Review the same setting in your other movie libraries if you want to limit where the providers run.
 
-For a manual install, download the ZIPs you want from the [GitHub releases](https://github.com/lylespears/jellyfin-adult-metadata/releases). Stop Jellyfin and extract each ZIP to its own folder under the server's plugins directory, such as `plugins/GEVI_1.0.0.0/` or `plugins/IAFD_1.0.0.0/`. Each folder should contain its own `meta.json` and DLLs. In the official Docker image the plugins directory is usually `/config/plugins`. Start Jellyfin and enable the downloaders in your library as described above.
+For a manual install, download the ZIPs you want from the [GitHub releases](https://github.com/lylespears/jellyfin-adult-gay-metadata/releases). Stop Jellyfin and extract each ZIP to its own folder under the server's plugins directory, such as `plugins/GEVI_1.0.0.0/` or `plugins/IAFD_1.0.0.0/`. Each folder should contain its own `meta.json` and DLLs. In the official Docker image the plugins directory is usually `/config/plugins`. Start Jellyfin and enable the downloaders in your library as described above.
 
 ## Scan or identify a movie
 
