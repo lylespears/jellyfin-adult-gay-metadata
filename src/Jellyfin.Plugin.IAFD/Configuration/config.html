@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html>
+<head><title>IAFD</title></head>
+<body>
+<div id="iafdSettingsPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-checkbox,emby-button">
+    <div data-role="content"><div class="content-primary">
+        <h1>IAFD</h1>
+        <form>
+            <div class="inputContainer">
+                <input is="emby-input" id="iafdCatalogFile" type="text" label="Local catalog file" />
+                <div class="fieldDescription">Enter an absolute path on the server, or leave this blank to use iafd-catalog.json in Jellyfin’s plugin configurations directory. The catalog supplies film IDs and title matches during library scans.</div>
+            </div>
+            <label class="checkboxContainer">
+                <input is="emby-checkbox" id="iafdWebsite" type="checkbox" />
+                <span>Look up film IDs on IAFD when the local catalog has no record</span>
+            </label>
+            <button is="emby-button" type="submit" class="raised button-submit block" disabled>Save</button>
+        </form>
+    </div></div>
+    <script>
+    (function () {
+        const page = document.querySelector('#iafdSettingsPage');
+        const form = page.querySelector('form');
+        const path = page.querySelector('#iafdCatalogFile');
+        const website = page.querySelector('#iafdWebsite');
+        const save = form.querySelector('button');
+        const id = '5187a69e-723a-4a8c-971d-fe16082506e1';
+        let config;
+        page.addEventListener('pageshow', async () => {
+            save.disabled = true;
+            try {
+                config = await ApiClient.getPluginConfiguration(id);
+                path.value = config.CatalogFile || '';
+                website.checked = config.EnableWebsiteLookup;
+                save.disabled = false;
+            } catch {
+                Dashboard.alert('Could not load IAFD settings.');
+            }
+        });
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            save.disabled = true;
+            try {
+                config.CatalogFile = path.value.trim();
+                config.EnableWebsiteLookup = website.checked;
+                const result = await ApiClient.updatePluginConfiguration(id, config);
+                Dashboard.processPluginConfigurationUpdateResult(result);
+            } catch {
+                Dashboard.alert('Could not save IAFD settings.');
+            } finally {
+                save.disabled = false;
+            }
+        });
+    })();
+    </script>
+</div>
+</body>
+</html>

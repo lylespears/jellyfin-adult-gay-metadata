@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MovieMetadata.Core/MovieMetadata.Core.csproj" />
+    <Project Path="src/Jellyfin.Plugin.GEVI/Jellyfin.Plugin.GEVI.csproj" />
+    <Project Path="src/Jellyfin.Plugin.IAFD/Jellyfin.Plugin.IAFD.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MovieMetadata.Tests/MovieMetadata.Tests.csproj" />
+  </Folder>
+</Solution>
