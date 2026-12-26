@@ -1,5 +1,7 @@
 # GEVI and IAFD movie providers for Jellyfin
 
+<img src="assets/catalog.png" alt="Rainbow filmstrip folded into a catalog card" width="320">
+
 Two independently installable metadata providers for Jellyfin Server **12.4**. Each adds a field to the stock **Identify** and **Edit Metadata** dialogs, a metadata downloader for movie libraries, and a catalog link on matched movies. They import title, release year or date, synopsis, studios, cast and directors when the source supplies them. This release handles film records and text metadata.
 
 ## Install on your server
@@ -13,7 +15,11 @@ Two independently installable metadata providers for Jellyfin Server **12.4**. E
 2. Open the plugin **Catalog**, install **GEVI**, **IAFD**, or both, then restart Jellyfin.
 3. In **Dashboard → Libraries**, open **Manage library** for the intended **Movies** library. Under **Metadata downloaders (Movies)**, enable the providers you want and drag them into your preferred order. Put GEVI or IAFD above TMDb if you want Jellyfin to try that source first. Review the same setting in your other movie libraries if you want to limit where the providers run.
 
-For a manual install, download the ZIPs you want from the [GitHub releases](https://github.com/lylespears/jellyfin-adult-gay-metadata/releases). Stop Jellyfin and extract each ZIP to its own folder under the server's plugins directory, such as `plugins/GEVI_1.0.0.0/` or `plugins/IAFD_1.0.0.0/`. Each folder should contain its own `meta.json` and DLLs. In the official Docker image the plugins directory is usually `/config/plugins`. Start Jellyfin and enable the downloaders in your library as described above.
+For a manual install, download the ZIPs you want from the [GitHub releases](https://github.com/lylespears/jellyfin-adult-gay-metadata/releases). Stop Jellyfin and extract each ZIP to its own folder under the server's plugins directory, such as `plugins/GEVI_1.0.1.0/` or `plugins/IAFD_1.0.1.0/`. Each folder should contain its own `meta.json`, DLLs and `catalog.png`. In the official Docker image the plugins directory is usually `/config/plugins`. Start Jellyfin and enable the downloaders in your library as described above.
+
+## Update from Jellyfin Web
+
+Keep the repository above enabled. Jellyfin's **Update Plugins** task checks for newer compatible versions of installed, enabled plugins with automatic updates enabled. To update now, open **Dashboard → Scheduled Tasks**, run **Update Plugins**, then restart Jellyfin to load the new version. Both providers use the same repository URL across releases.
 
 ## Scan or identify a movie
 
@@ -62,9 +68,10 @@ With the .NET 10 SDK and Python 3 installed, run these commands from this direct
 ```sh
 dotnet test MovieMetadata.slnx -c Release
 python3 scripts/package.py
+python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
-The packager writes both independent ZIPs and a catalog manifest to `artifacts/`. For private repository installs, pass the URL where your Jellyfin server can reach that directory, then serve the three files there. Add the resulting `manifest.json` URL under **Dashboard → Plugins → Repositories**. The default packaging URL uses loopback for same-host testing.
+The packager writes both independent ZIPs, `catalog.png` and `manifest.json` to `artifacts/`. For private repository installs, pass the URL where your Jellyfin server can reach that directory, then serve those four files there. Add the resulting `manifest.json` URL under **Dashboard → Plugins → Repositories**. The default packaging URL uses loopback for same-host testing.
 
 ```sh
 python3 scripts/package.py --base-url https://your-host.example/jellyfin-plugins
@@ -75,3 +82,7 @@ The integration check uses a disposable Jellyfin 12.4 server with its bundled We
 ```sh
 python3 tests/server_smoke.py --server /path/to/jellyfin --live-gevi
 ```
+
+## Publish a release
+
+GitHub Actions tests and packages both plugins for pull requests and pushes to `main`. To publish, update `Version` and `PackageReleaseNotes` in `Directory.Build.props`, push the commit, and push its matching version tag. For example, version `1.0.2.0` uses tag `v1.0.2`. GitHub builds the tag, publishes the tested ZIPs and artwork together, and updates the Jellyfin catalog with the new checksums and earlier versions.

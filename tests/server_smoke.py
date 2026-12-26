@@ -169,6 +169,11 @@ def smoke(root, args):
         plugins = server.request("/Plugins")
         active = {p["Name"] for p in plugins if p["Status"] == "Active"} & {"GEVI", "IAFD"}
         assert active == wanted, (active, wanted)
+        for plugin in (p for p in plugins if p["Name"] in wanted):
+            assert plugin["HasImage"]
+            with urlopen(f"{server.url}/Plugins/{plugin['Id']}/{plugin['Version']}/Image", timeout=15) as image:
+                assert image.headers.get_content_type() == "image/png"
+                assert image.read() == (ROOT / "assets" / "catalog.png").read_bytes()
         if "IAFD" in wanted:
             assert "iafdCatalogFile" in server.request("/web/ConfigurationPage?name=IAFD", as_text=True)
             server.request(f"/Plugins/{IAFD}/Configuration", {"CatalogFile": str(catalog), "EnableWebsiteLookup": False})
