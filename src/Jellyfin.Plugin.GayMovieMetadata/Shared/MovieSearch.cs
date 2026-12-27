@@ -99,7 +99,20 @@ internal sealed partial class MovieSearch
     private static partial Regex GenericFilename();
 }
 
-internal sealed record SearchMatches(IReadOnlyList<Film> Ranked, Film? Automatic, bool FromExternalId = false);
+internal sealed record SearchMatches(IReadOnlyList<Film> Ranked, Film? Automatic, bool FromExternalId = false, bool IsComplete = true);
+
+// Only the hosted Web review requests this extra context. Its lifetime is one native Identify request.
+internal sealed class ReviewMovieInfo : MovieInfo
+{
+    internal string Status { get; set; } = "Disabled";
+    internal IReadOnlyDictionary<string, Film> Films { get; private set; } = new Dictionary<string, Film>();
+
+    internal void Record(IReadOnlyList<Film> matches, bool complete = true)
+    {
+        Films = matches.ToDictionary(f => f.Id);
+        Status = complete ? "Complete" : "Incomplete";
+    }
+}
 
 internal static class SmartMatcher
 {
@@ -141,7 +154,7 @@ internal static class SmartMatcher
         var first = ranked.FirstOrDefault();
         var clear = found.IsComplete && !query.ConflictingYear && first is { Eligible: true }
             && !ranked.Skip(1).Any(c => c.Exact && c.PossibleScore + 12 > first.Score);
-        return new(ranked.Take(50).Select(c => c.Film).ToArray(), clear ? first!.Film : null);
+        return new(ranked.Take(50).Select(c => c.Film).ToArray(), clear ? first!.Film : null, IsComplete: found.IsComplete);
     }
 
     private static Candidate Score(MovieSearch query, Film film)

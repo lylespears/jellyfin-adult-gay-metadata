@@ -76,7 +76,8 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public IEnumerable<PluginPageInfo> GetPages() =>
         [
             new() { Name = "GayMovieMetadata", EmbeddedResourcePath = "Jellyfin.Plugin.GayMovieMetadata.Configuration.config.html" },
-            new() { Name = "GayMovieMetadataIdentify.js", EmbeddedResourcePath = "Jellyfin.Plugin.GayMovieMetadata.Web.identify.js" }
+            new() { Name = "GayMovieMetadataIdentify.js", EmbeddedResourcePath = "Jellyfin.Plugin.GayMovieMetadata.Web.identify.js" },
+            new() { Name = "GayMovieMetadataIdentify.css", EmbeddedResourcePath = "Jellyfin.Plugin.GayMovieMetadata.Web.identify.css" }
         ];
 
     internal static bool UseGevi() => Instance is { StandaloneGeviActive: false } plugin && plugin.Configuration.EnableGevi;

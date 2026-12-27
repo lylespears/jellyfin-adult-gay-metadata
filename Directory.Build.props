@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>2.4.0.0</Version>
-    <PackageReleaseNotes>GEVI imports front covers, credited performer IDs and portraits, and the movie's scene-by-scene overview. Enable GEVI under the movie library's image fetchers for automatic posters. Refresh a previously matched movie to pick up its cast and scene details.</PackageReleaseNotes>
+    <Version>2.5.0.0</Version>
+    <PackageReleaseNotes>Review GEVI and IAFD matches when searching by movie name or filename in Jellyfin Web. Compare movie and scene IDs, available artwork and credits. Cancel to edit the search or continue to Jellyfin's confirmation before applying a match.</PackageReleaseNotes>
     <JellyfinVersion>12.4.0</JellyfinVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

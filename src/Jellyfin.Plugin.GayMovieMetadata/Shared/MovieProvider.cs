@@ -16,18 +16,28 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool>
 
     public async Task<IEnumerable<RemoteSearchResult>> GetSearchResults(MovieInfo searchInfo, CancellationToken cancellationToken)
     {
-        if (!Enabled || !catalog.SupportsLookup(searchInfo))
+        var review = searchInfo as ReviewMovieInfo;
+        if (!Enabled) return [];
+        if (!catalog.SupportsLookup(searchInfo))
+        {
+            if (review is not null) review.Status = "Unsupported";
             return [];
+        }
+        // Jellyfin catches provider exceptions and returns an empty result list.
+        if (review is not null) review.Status = "Incomplete";
 
         var id = searchInfo.GetProviderId(Name);
         if (!string.IsNullOrWhiteSpace(id))
         {
             var matches = await catalog.IdentifyByIdAsync(id.Trim(), cancellationToken);
-            return Enabled ? matches.Select(ToSearchResult).ToArray() : [];
+            if (!Enabled) return [];
+            review?.Record(matches);
+            return matches.Select(ToSearchResult).ToArray();
         }
 
         var matchesByText = await FindMatchesAsync(searchInfo, cancellationToken);
         if (!Enabled) return [];
+        review?.Record(matchesByText.Ranked, matchesByText.IsComplete);
         var duplicates = matchesByText.Ranked.GroupBy(f => (FilmTitle.Normalize(f.Title), f.Year))
             .Where(group => group.Count() > 1).SelectMany(group => group).Select(f => f.Id).ToHashSet();
         return matchesByText.Ranked.Select(f =>
@@ -130,7 +140,7 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool>
     {
         var result = new RemoteSearchResult
         {
-            Name = film.Title,
+            Name = film.SearchLabel ?? film.Title,
             ProductionYear = film.Year,
             PremiereDate = film.ReleaseDate?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
             Overview = film.Overview,

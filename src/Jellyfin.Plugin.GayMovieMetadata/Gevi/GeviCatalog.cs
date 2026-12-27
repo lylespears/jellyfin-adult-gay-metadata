@@ -24,7 +24,7 @@ internal sealed partial class GeviCatalog(CatalogHttp http, ILogger logger) : Fi
             return [movie];
 
         // Only the two ambiguous Identify cards need labels. Apply and refresh fetch the original title by ID.
-        return [movie with { Title = movie.Title + " (movie)" }, scene with { Title = scene.Title + " (scene)" }];
+        return [movie with { SearchLabel = movie.Title + " (movie)" }, scene with { SearchLabel = scene.Title + " (scene)" }];
     }
 
     public override Task<Film?> LookupAsync(string input, CancellationToken token) =>

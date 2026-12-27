@@ -182,7 +182,8 @@ public class CatalogTests
         Assert.Equal(["/episode/42", "/video/42"], paths);
         var matches = await catalog.IdentifyByIdAsync("042", default);
         Assert.Equal(["42", "episode/42"], matches.Select(f => f.Id));
-        Assert.Equal(["Same Title (movie)", "Same Title (scene)"], matches.Select(f => f.Title));
+        Assert.All(matches, film => Assert.Equal("Same Title", film.Title));
+        Assert.Equal(["Same Title (movie)", "Same Title (scene)"], matches.Select(f => f.SearchLabel));
         var savedMovie = Assert.IsType<Film>(await catalog.LookupAsync("42", default));
         var savedScene = Assert.IsType<Film>(await catalog.LookupAsync("episode/42", default));
         Assert.Equal(("42", "Same Title", 2009), (savedMovie.Id, savedMovie.Title, savedMovie.Year));

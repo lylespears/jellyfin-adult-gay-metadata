@@ -8,6 +8,7 @@ public sealed record ActorReference(string Id, string? ImageUrl);
 
 public sealed record Film(string Id, string Title, int? Year)
 {
+    internal string? SearchLabel { get; init; }
     public DateOnly? ReleaseDate { get; init; }
     public string? Overview { get; init; }
     public string? PrimaryImageUrl { get; init; }

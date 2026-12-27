@@ -195,6 +195,8 @@ def smoke(root, args):
             with urlopen(Request(server.url + url, method="HEAD", headers={"Accept-Encoding": "gzip"})) as head:
                 assert int(head.headers["Content-Length"]) == len(index.encode()) and not head.read()
         assert "GayMovieMetadata.Search" in server.request("/web/ConfigurationPage?name=GayMovieMetadataIdentify.js", as_text=True)
+        with urlopen(server.url + "/web/ConfigurationPage?name=GayMovieMetadataIdentify.css") as style:
+            assert style.headers.get_content_type() == "text/css" and b".gmm-row" in style.read()
         initial = server.request(CONFIG)
         assert initial["EnableGevi"] and initial["EnableIafd"] and not initial["StandaloneGeviActive"]
         settings = dict(EnableGevi="GEVI" in wanted, EnableIafd="IAFD" in wanted,
@@ -236,6 +238,10 @@ def smoke(root, args):
         assert not wanted.intersection(items[disabled].get("ProviderIds", {}))
         for key, value in (("GEVI", "1951"), ("IAFD", FILM)):
             assert not server.search(items[disabled], {key: value})
+            review = server.request("/Items/RemoteSearch/Movie?gmmReview=1", {
+                "ItemId": items[disabled]["Id"], "SearchInfo": {"ProviderIds": {"GayMovieMetadata.Search": key + "/Filename"}}})
+            assert review["Status"] == "Disabled" and review["Candidates"] == []
+            assert review["Input"] == disabled + ".mkv"
         if "IAFD" in wanted:
             twin = items["Catalog Twin"]
             assert len(server.smart_search(twin, "IAFD", "Filename")) == 2
@@ -323,12 +329,14 @@ def smoke(root, args):
             if "IAFD" in wanted:
                 for filename, mode, name in ((structured, "Filename", "Edited Display Name"), (manual, "Movie name", "Night Shift")):
                     server.edit(items[filename], Name=name, ProductionYear=2021, ProviderIds={})
-                    cases.append(dict(item=items[filename]["Id"], provider="IAFD", expected=smart_id, title="Night Shift", mode=mode))
+                    cases.append(dict(item=items[filename]["Id"], provider="IAFD", expected=smart_id, title="Night Shift", mode=mode,
+                                      input=filename + ".mkv" if mode == "Filename" else name))
             if use_live:
                 server.edit(items[structured_scene], Name="Edited Scene Name", ProviderIds={})
                 cases.append(dict(item=items[structured_scene]["Id"], provider="GEVI", expected="episode/1951",
-                                  title=scene_name, mode="Filename"))
-            payload = dict(url=server.url, password=server.password, server=server.request("/System/Info/Public")["Id"], cases=cases)
+                                  title=scene_name, mode="Filename", input=structured_scene + ".mkv"))
+            payload = dict(url=server.url, password=server.password, server=server.request("/System/Info/Public")["Id"], cases=cases,
+                           duplicateItem=items.get("Catalog Twin", {}).get("Id"))
             subprocess.run(["node", str(ROOT / "tests/identify_web.cjs")], text=True, input=json.dumps(payload), check=True)
             for case in cases:
                 saved = server.request("/Items/" + case["item"])

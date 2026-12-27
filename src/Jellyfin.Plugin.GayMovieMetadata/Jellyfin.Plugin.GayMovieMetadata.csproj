@@ -9,6 +9,7 @@
     <PackageReference Include="HtmlAgilityPack" Version="1.13.2" />
     <EmbeddedResource Include="Configuration/config.html" />
     <EmbeddedResource Include="Web/identify.js" />
+    <EmbeddedResource Include="Web/identify.css" />
     <InternalsVisibleTo Include="MovieMetadata.Tests" />
   </ItemGroup>
 </Project>

@@ -26,6 +26,93 @@ function request(page, path, body, contentType = 'application/json') {
     }, {path, body, contentType});
 }
 
+async function smartSearch(page, provider, source) {
+    await page.getByRole('button', {name: 'Search ' + provider, exact: true}).click();
+    const response = page.waitForResponse(r => r.url().includes('/Items/RemoteSearch/Movie') && r.request().method() === 'POST');
+    await page.getByRole('button', {name: source, exact: true}).click();
+    const result = await response;
+    assert(result.ok());
+    await page.getByRole('heading', {name: 'Review search results'}).waitFor();
+    return result.json();
+}
+
+async function checkReviewChoices(page, item) {
+    await openIdentify(page, item);
+    let searches = 0;
+    let applies = 0;
+    const count = req => {
+        if (req.url().includes('/Items/RemoteSearch/Movie')) searches++;
+        if (req.url().includes('/Items/RemoteSearch/Apply/')) applies++;
+    };
+    page.on('request', count);
+    const form = page.locator('.popupIdentifyForm');
+    const name = form.locator('#txtLookupName');
+    const year = form.locator('#txtLookupYear');
+    const other = form.locator('#txtLookupImdb');
+    const review = page.locator('.gmm-review');
+    const proceed = review.getByRole('button', {name: 'Continue'});
+    await name.fill('Catalog Lookalikes');
+    await year.fill('2020');
+    await other.fill('tt1234567');
+    const first = await smartSearch(page, 'IAFD', 'Movie name');
+    assert.equal(first.Input, 'Catalog Lookalikes');
+    assert.equal(first.Candidates.length, 2);
+    assert.equal(await review.getByRole('radio', {checked: true}).count(), 0);
+    assert(await proceed.isDisabled());
+    assert.deepEqual(await review.locator('.gmm-title strong').allTextContents(), ['Catalog Lookalikes', 'Catalog Lookalikes']);
+    await review.getByText('2020 · West Studio').waitFor();
+    await review.getByText('2020 · East Studio').waitFor();
+    assert.equal(await review.locator('.gmm-art img').count(), 0);
+    const selected = review.getByRole('radio').nth(1);
+    await review.getByRole('radio').first().focus();
+    await page.keyboard.press('ArrowDown');
+    assert(await selected.isChecked());
+    await proceed.click();
+    const confirm = page.locator('.identifyOptionsForm');
+    assert(await confirm.locator('#chkIdentifyReplaceImages').isChecked());
+    await confirm.getByRole('button', {name: 'Back', exact: true}).click();
+    assert(await selected.isChecked());
+    await page.keyboard.press('Escape');
+    assert.equal(await name.inputValue(), 'Catalog Lookalikes');
+    assert.equal(await year.inputValue(), '2020');
+    assert.equal(await other.inputValue(), 'tt1234567');
+    assert(await form.getByRole('button', {name: 'Search IAFD'}).evaluate(el => el === document.activeElement));
+
+    await name.fill('Unlisted Fixture');
+    await smartSearch(page, 'IAFD', 'Movie name');
+    await review.getByText('No matches from IAFD', {exact: true}).waitFor();
+    assert.equal(await proceed.isVisible(), false);
+    await review.getByRole('button', {name: 'Cancel'}).click();
+    assert.equal(await name.inputValue(), 'Unlisted Fixture');
+    const endpoint = '**/Items/RemoteSearch/Movie?gmmReview=1';
+    await page.route(endpoint, route => route.fulfill({status: 503, body: 'Offline'}), {times: 1});
+    await form.getByRole('button', {name: 'Search IAFD'}).click();
+    await form.getByRole('button', {name: 'Movie name'}).click();
+    await review.getByText('Search unavailable').waitFor();
+    await review.getByRole('button', {name: 'Cancel'}).click();
+    await name.fill('Catalog Lookalikes');
+    await page.setViewportSize({width: 390, height: 760});
+    const retry = await smartSearch(page, 'IAFD', 'Movie name');
+    assert(await review.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Review fits a narrow screen');
+    await selected.check();
+    await proceed.click();
+    assert.equal(searches, 4, 'Each search made exactly one lookup including the failed one');
+    assert.equal(applies, 0, 'Selecting, continuing and cancelling did not apply anything');
+    await confirm.getByText('Replace existing images', {exact: true}).click();
+    assert.equal(await confirm.locator('#chkIdentifyReplaceImages').isChecked(), false);
+    const applied = page.waitForResponse(r => r.url().includes('/Items/RemoteSearch/Apply/'));
+    await confirm.getByRole('button', {name: 'OK', exact: true}).click();
+    const saved = await applied;
+    assert(saved.ok());
+    assert.deepEqual(saved.request().postDataJSON(), retry.Candidates[1].Result);
+    assert.equal(new URL(saved.url()).searchParams.get('ReplaceAllImages'), 'false');
+    assert.equal(applies, 1);
+    assert.equal((await request(page, 'Items/' + item)).value.ProviderIds.IAFD, retry.Candidates[1].Result.ProviderIds.IAFD);
+    page.off('request', count);
+    await page.setViewportSize({width: 1280, height: 900});
+    console.log('Checked duplicate titles, second-result Apply, Cancel, Back, zero matches, a failed search and narrow layout.');
+}
+
 async function checkLinkOnly(page, test, other) {
     const marker = 'GayMovieMetadata.IafdLink';
     const id = '90000000-0000-4000-8000-000000000099';
@@ -93,12 +180,14 @@ async function checkLinkOnly(page, test, other) {
         await openIdentify(page, test.item);
         const field = page.locator('#txtLookupIAFD');
         await field.fill(legacy + '/fictional_fixture.htm');
-        await field.locator('..').getByRole('button', {name: 'Search IAFD', exact: true}).click();
-        await page.getByRole('button', {name: mode, exact: true}).click();
-        await page.getByRole('button', {name: 'Review IAFD link'}).click();
+        const review = await smartSearch(page, 'IAFD', mode);
+        assert.equal(review.ById, true);
+        assert.equal(review.Candidates[0].Result.SearchProviderName, 'IAFD link only');
+        await page.locator('.gmm-review').getByRole('button', {name: 'Review IAFD link'}).click();
         assert((await page.locator('.selectedSearchResult').innerText()).includes(id));
         if (mode === 'Movie name') {
             await page.locator('.identifyDialog .btnCancel').click();
+            await page.locator('.gmm-review').getByRole('button', {name: 'Cancel'}).click();
             assert.equal((await request(page, itemUrl)).value.ProviderIds.IAFD, id);
         } else {
             const confirmation = page.waitForResponse(r => r.url().includes('/RemoteSearch/Apply/') && r.request().method() === 'POST');
@@ -144,6 +233,7 @@ async function run() {
         await page.waitForFunction(() => location.hash.toLowerCase().includes('/home'));
         const linkCase = info.cases.find(test => test.provider === 'IAFD');
         if (linkCase) await checkLinkOnly(page, linkCase, info.cases.find(test => test.item !== linkCase.item));
+        if (info.duplicateItem) await checkReviewChoices(page, info.duplicateItem);
         for (const test of info.cases) {
             console.log('Checking ' + test.provider + ' by ' + test.mode);
             await openIdentify(page, test.item);
@@ -151,22 +241,45 @@ async function run() {
             await field.waitFor();
             const search = field.locator('..').getByRole('button', {name: 'Search ' + test.provider, exact: true});
             assert.equal(await search.count(), 1);
-            await search.click();
-            const results = page.waitForResponse(r => r.url().includes('/Items/RemoteSearch/Movie') && r.request().method() === 'POST');
-            await page.getByRole('button', {name: test.mode, exact: true}).click();
-            const response = await results;
-            assert(response.ok());
-            const hits = await response.json();
+            if (test.provider === 'GEVI') {
+                await field.fill('1951');
+                const paired = await smartSearch(page, 'GEVI', test.mode);
+                const review = page.locator('.gmm-review');
+                await review.getByText('Searched GEVI ID', {exact: true}).waitFor();
+                assert.deepEqual(paired.Candidates.map(c => c.Result.ProviderIds.GEVI), ['1951', 'episode/1951']);
+                assert.deepEqual(await review.locator('.gmm-kind').allTextContents(), ['Movie', 'Scene']);
+                assert.equal(await review.locator('.gmm-title strong').first().innerText(), 'Up Front');
+                assert(paired.Candidates[0].Result.ImageUrl.endsWith('/video1951.jpg'));
+                assert(await review.getByRole('button', {name: 'Continue'}).isDisabled());
+                await review.getByRole('radio').nth(1).check();
+                await review.getByRole('button', {name: 'Continue'}).click();
+                assert((await page.locator('.selectedSearchResult').innerText()).includes(test.title));
+                await page.locator('.identifyOptionsForm').getByRole('button', {name: 'Back'}).click();
+                await review.getByRole('button', {name: 'Cancel'}).click();
+                assert.equal(await field.inputValue(), '1951');
+                await field.fill('');
+            }
+            const data = await smartSearch(page, test.provider, test.mode);
+            const hits = data.Candidates.map(c => c.Result);
             assert.deepEqual(hits.map(hit => hit.SearchProviderName), hits.map(() => test.provider));
             assert.equal(hits[0].ProviderIds[test.provider], test.expected);
-            const card = page.locator('.identificationSearchResultList .card').first();
-            assert((await card.innerText()).includes(test.title));
-            await card.click();
+            const review = page.locator('.gmm-review');
+            assert.equal(await review.locator('.gmm-source bdi').innerText(), test.input);
+            const row = review.locator('.gmm-row').first();
+            assert((await row.innerText()).includes(test.title));
+            assert.equal(await row.locator('.gmm-kind').innerText(), test.expected.startsWith('episode/') ? 'Scene' : 'Movie');
+            assert.equal(await row.locator('.gmm-reference bdi').innerText(), test.expected);
+            if (test.title === 'Night Shift') await row.getByText('Cast · Alex North, Sam West').waitFor();
+            if (hits.length === 1) assert(await row.getByRole('radio').isChecked());
+            else await row.getByRole('radio').check();
+            await review.getByRole('button', {name: 'Continue'}).click();
             assert(await page.locator('.identifyOptionsForm .checkboxContainer').isVisible());
             assert.notEqual(await page.locator('.identifyOptionsForm .btnSubmit').innerText(), 'Save link only');
             const apply = page.waitForResponse(r => r.url().includes('/RemoteSearch/Apply/') && r.request().method() === 'POST');
             await page.locator('.identifyOptionsForm button[type=submit]').click();
-            assert((await apply).ok());
+            const applied = await apply;
+            assert(applied.ok());
+            assert.deepEqual(applied.request().postDataJSON(), hits[0]);
             await page.locator('.identifyOptionsForm').waitFor({state: 'hidden'});
         }
     } finally {

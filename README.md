@@ -16,7 +16,7 @@ One plugin for Jellyfin Server **12.4** supplies two independently selectable mo
 3. Open **Dashboard → Plugins → Gay Movie Metadata → Settings**. Choose **Enable GEVI**, **Enable IAFD**, both, or neither, and save. Both start enabled on a fresh installation. Changes take effect on the next lookup. Turning a source off hides its Identify field and catalog link while preserving its saved IDs.
 4. In **Dashboard → Libraries**, open **Manage library** for a **Movies** library. Under **Metadata downloaders (Movies)**, select the sources for that library and drag them into your preferred order. Put GEVI or IAFD above TMDb if you want Jellyfin to try that source first.
 
-For manual installation, stop Jellyfin and extract the single plugin ZIP into a folder such as `plugins/Gay Movie Metadata_2.4.0.0/`. Place `meta.json`, the DLLs and `catalog.png` directly inside it. On a manual upgrade from v1, move the old GEVI and IAFD plugin folders out of the plugins directory while the server is stopped. Keep the plugin configurations directory and any custom catalog file. [Release downloads](https://github.com/lylespears/jellyfin-adult-gay-metadata/releases)
+For manual installation, stop Jellyfin and extract the single plugin ZIP into a folder such as `plugins/Gay Movie Metadata_2.5.0.0/`. Place `meta.json`, the DLLs and `catalog.png` directly inside it. On a manual upgrade from v1, move the old GEVI and IAFD plugin folders out of the plugins directory while the server is stopped. Keep the plugin configurations directory and any custom catalog file. [Release downloads](https://github.com/lylespears/jellyfin-adult-gay-metadata/releases)
 
 ## Move from the standalone plugins
 
@@ -41,7 +41,11 @@ Open a movie or a scene in a **Movies** library and choose **⋮ → Identify**.
 | **Movie name** | The item's current display name. Enter a different title in the dialog's **Name** field to search that title instead. |
 | **Filename** | The actual video filename. Use this when the display name is wrong or the filename includes the studio, performers or release year. |
 
-Select a result, review the title and year, then confirm with **OK** to apply it. Same-title results from the same year show available credits and the catalog ID to help you choose. The source button searches only that provider in the current library. An entered **Year** narrows the search. When you already know an ID, paste it into the provider field and use the dialog's usual **Search** button at the bottom.
+**Review search results** shows what was searched and the matches from that provider. Each row shows the catalog ID, whether it is a movie or scene, and any available artwork, year, studio and cast. For example, a GEVI movie can have ID `1951` while the scene with the same number has ID `episode/1951`.
+
+Choose a row and click **Continue** to reach Jellyfin’s confirmation. A single match is preselected and still waits for **Continue**. **Back** lets you revisit the selection. **Cancel** returns to Identify with your name, year and IDs intact, including when there are no matches. On the confirmation screen, choose whether to **Replace existing images**, then click **OK** to apply the match.
+
+An entered **Year** narrows the search. To look up a known ID directly, paste it into its provider field and use the usual **Search** button at the bottom of Identify.
 
 The inline buttons are included when Jellyfin Server 12.4 serves Jellyfin Web. Reload the Web page after updating the plugin. Separately hosted Web clients and native apps can use their ordinary Identify controls and the server-side matcher. A separately hosted 12.4 Web build can also load the included [Identify script](src/Jellyfin.Plugin.GayMovieMetadata/Web/identify.js) as a deferred script in its own Web entry page.
 
