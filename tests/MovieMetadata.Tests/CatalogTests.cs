@@ -123,7 +123,7 @@ public class CatalogTests
             var fromUrl = await catalog.LookupAsync(FilmTests.Legacy, default);
             Assert.Equal(row.id, fromUrl!.Id);
             Assert.Equal(["Actor"], fromUrl.Cast);
-            Assert.Equal(fromUrl, (await catalog.SearchAsync("Sample Film", 1994, default)).UniqueMatch("Sample Film", 1994));
+            Assert.Equal(fromUrl, (await SmartMatcher.FindAsync(catalog, new() { Name = "Sample Film", Year = 1994 }, default)).Automatic);
             Assert.Empty((await catalog.SearchAsync("Sample Film", 2001, default)).Films);
             await File.WriteAllTextAsync(path, "[{}]");
             Assert.Equal(row.title, (await catalog.LookupAsync(row.id, default))!.Title);

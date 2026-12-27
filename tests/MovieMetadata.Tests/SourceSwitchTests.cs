@@ -25,7 +25,7 @@ public sealed class SourceSwitchTests
     }
 
     private sealed class Provider(string key, FilmCatalog catalog, Func<bool> enabled)
-        : MovieProvider(key, catalog, null!, enabled);
+        : MovieProvider(key, catalog, enabled);
     private sealed class ExternalId(string key, Func<bool> enabled) : MovieExternalId(key, enabled)
     {
         protected override string FilmUrl(string input) => "https://example.org/film/" + input;

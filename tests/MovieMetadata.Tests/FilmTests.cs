@@ -67,6 +67,9 @@ public class FilmTests
     [InlineData("00000000-0000-0000-0000-000000000000", null)]
     public void IafdRecognizesFilmReferences(string value, string? path) => Assert.Equal(path, IafdReference.Parse(value)?.Path);
 
+    private static Film? Auto(FilmSearch found, string title, int? year) =>
+        SmartMatcher.Rank(MovieSearch.Parse(title, year), found).Automatic;
+
     [Fact]
     public void AutoMatchRequiresACompleteUnambiguousExactTitleAndCompatibleYear()
     {
@@ -74,12 +77,12 @@ public class FilmTests
         var remake = new Film("2", "One Film", 2001);
         var sequel = new Film("3", "One Film 2", 1994);
         var candidates = new FilmSearch([first, remake, sequel], true);
-        Assert.Equal(first, candidates.UniqueMatch("one.film", 1994));
-        Assert.Equal(sequel, candidates.UniqueMatch("One Film 2", null));
-        Assert.Null(candidates.UniqueMatch("One Film", null));
-        Assert.Null(candidates.UniqueMatch("One Film", 1995));
-        Assert.Null(candidates.UniqueMatch("One", null));
-        Assert.Null((candidates with { IsComplete = false }).UniqueMatch("One Film", 1994));
+        Assert.Equal(first, Auto(candidates, "one.film", 1994));
+        Assert.Equal(sequel, Auto(candidates, "One Film 2", null));
+        Assert.Null(Auto(candidates, "One Film", null));
+        Assert.Null(Auto(candidates, "One Film", 1995));
+        Assert.Null(Auto(candidates, "One", null));
+        Assert.Null(Auto(candidates with { IsComplete = false }, "One Film", 1994));
     }
 
     [Fact]
@@ -93,7 +96,7 @@ public class FilmTests
         var search = GeviCatalog.ParseSearch(data, 1994);
         Assert.False(search.IsComplete);
         Assert.Equal(new Film("6", "Test & More", 1994), Assert.Single(search.Films));
-        Assert.Null(search.UniqueMatch("Test & More", 1994));
+        Assert.Null(Auto(search, "Test & More", 1994));
         Assert.True(GeviCatalog.ParseSearch(data.Replace("Filtered\":3", "Filtered\":2"), 1994).IsComplete);
         Assert.Empty(GeviCatalog.ParseSearch(data.Replace("/video/", "/episode/"), 1994).Films);
     }

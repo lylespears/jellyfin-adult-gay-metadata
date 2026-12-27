@@ -32,6 +32,22 @@ internal sealed class LocalCatalog(ILogger logger)
             return new FilmSearch(hits.Take(50).ToArray(), hits.Length <= 50);
         }
 
+        internal FilmSearch Find(MovieSearch query)
+        {
+            var result = FilmSearch.Empty;
+            foreach (var title in query.Titles)
+                result = result.Merge(Search(title, query.Year));
+            var input = " " + FilmTitle.Normalize(query.Text) + " ";
+            var people = query.Cast.Select(FilmTitle.Normalize).ToHashSet();
+            var studio = FilmTitle.Normalize(query.Studio ?? "");
+            var suggestions = _titles.Where(entry => query.Year is null || entry.Film.Year == query.Year)
+                .Where(entry => (entry.Title.Length >= 4 && input.Contains(" " + entry.Title + " ", StringComparison.Ordinal))
+                    || (query.Parts.Count >= 2 && entry.Film.Cast.Any(a => people.Contains(FilmTitle.Normalize(a)))
+                        && (people.Count >= 2 || entry.Film.Studios.Any(s => FilmTitle.Normalize(s) == studio))))
+                .Select(entry => entry.Film).Take(51).ToArray();
+            return result.Merge(new FilmSearch(suggestions.Take(50).ToArray(), suggestions.Length <= 50));
+        }
+
         internal void Add(Row row)
         {
             var id = IafdReference.CanonicalUuid(row.Id ?? "");

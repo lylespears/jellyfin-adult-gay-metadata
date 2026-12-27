@@ -6,6 +6,8 @@ using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -71,7 +73,10 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public override string Name => DisplayName;
     public override string Description => "Movie metadata from GEVI and IAFD with independent source controls.";
     public IEnumerable<PluginPageInfo> GetPages() =>
-        [new() { Name = "GayMovieMetadata", EmbeddedResourcePath = "Jellyfin.Plugin.GayMovieMetadata.Configuration.config.html" }];
+        [
+            new() { Name = "GayMovieMetadata", EmbeddedResourcePath = "Jellyfin.Plugin.GayMovieMetadata.Configuration.config.html" },
+            new() { Name = "GayMovieMetadataIdentify.js", EmbeddedResourcePath = "Jellyfin.Plugin.GayMovieMetadata.Web.identify.js" }
+        ];
 
     internal static bool UseGevi() => Instance is { StandaloneGeviActive: false } plugin && plugin.Configuration.EnableGevi;
     internal static bool UseIafd() => Instance?.Configuration.EnableIafd == true;
@@ -81,6 +86,8 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
 {
     public void RegisterServices(IServiceCollection services, IServerApplicationHost applicationHost)
     {
+        services.AddTransient<IStartupFilter, IdentifyWebStartup>();
+        services.Configure<MvcOptions>(options => options.Conventions.Add(new IdentifySearchConvention()));
         CatalogHttp.Register(services, GeviMovieProvider.Client, GeviCatalog.Origin);
         CatalogHttp.Register(services, IafdMovieProvider.Client, IafdReference.Origin);
     }

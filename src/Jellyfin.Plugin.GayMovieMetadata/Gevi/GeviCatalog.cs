@@ -2,12 +2,11 @@ using System.Globalization;
 using System.Text.Json;
 using HtmlAgilityPack;
 using Jellyfin.MovieMetadata;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.GayMovieMetadata;
 
-internal sealed class GeviCatalog(CatalogHttp http, ILogger logger) : FilmCatalog(http)
+internal sealed partial class GeviCatalog(CatalogHttp http, ILogger logger) : FilmCatalog(http)
 {
     internal const string Origin = "https://gayeroticvideoindex.com/";
     private static readonly string[] Columns = ["", "title", "release", "company", "line", "type", "rating", "category"];
@@ -46,9 +45,9 @@ internal sealed class GeviCatalog(CatalogHttp http, ILogger logger) : FilmCatalo
     {
         if (title.Trim().Length < 3)
             return FilmSearch.Empty;
-        var page = await Http.GetAsync(SearchPath(title), token);
+        var page = await Http.GetAsync(TablePath("shtt", title, Columns), token);
         if (page is null)
-            return FilmSearch.Empty;
+            return FilmSearch.Unavailable;
         try
         {
             return ParseSearch(page.Text, year);
@@ -56,40 +55,14 @@ internal sealed class GeviCatalog(CatalogHttp http, ILogger logger) : FilmCatalo
         catch (JsonException)
         {
             logger.LogWarning("GEVI title search returned an unrecognized response");
-            return FilmSearch.Empty;
+            return FilmSearch.Unavailable;
         }
-    }
-
-    // These are the movie table columns sent by GEVI's own title-search form.
-    private static string SearchPath(string title)
-    {
-        var query = new Dictionary<string, string?>
-        {
-            ["draw"] = "1", ["start"] = "0", ["length"] = "50",
-            ["search[value]"] = title, ["search[regex]"] = "false",
-            ["order[0][column]"] = "1", ["order[0][dir]"] = "asc"
-        };
-        for (var i = 0; i < Columns.Length; i++)
-        {
-            var prefix = $"columns[{i}]";
-            query[prefix + "[data]"] = i == 0 ? "" : i.ToString(CultureInfo.InvariantCulture);
-            query[prefix + "[name]"] = Columns[i];
-            query[prefix + "[searchable]"] = "true";
-            query[prefix + "[orderable]"] = i == 0 ? "false" : "true";
-            query[prefix + "[search][value]"] = i == 1 ? "containing" : "";
-            query[prefix + "[search][regex]"] = "false";
-        }
-        return QueryHelpers.AddQueryString("shtt", query);
     }
 
     internal static FilmSearch ParseSearch(string json, int? year)
     {
         using var doc = JsonDocument.Parse(json);
-        var root = doc.RootElement;
-        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array)
-            throw new JsonException("Missing movie rows");
-        var complete = root.TryGetProperty("recordsFiltered", out var filtered)
-            && int.TryParse(filtered.ToString(), out var count) && count == rows.GetArrayLength();
+        var (rows, complete) = ReadRows(doc.RootElement);
         var films = new Dictionary<string, Film>(StringComparer.Ordinal);
         foreach (var row in rows.EnumerateArray())
         {

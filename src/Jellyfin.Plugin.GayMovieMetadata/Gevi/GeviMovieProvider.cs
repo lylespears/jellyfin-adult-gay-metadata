@@ -1,11 +1,10 @@
 using Jellyfin.MovieMetadata;
-using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.GayMovieMetadata;
 
-public sealed class GeviMovieProvider(IHttpClientFactory clients, ILogger<GeviMovieProvider> logger, ILibraryManager library)
-    : MovieProvider(Key, new GeviCatalog(new CatalogHttp(clients.CreateClient(Client), logger), logger), library, Plugin.UseGevi)
+public sealed class GeviMovieProvider(IHttpClientFactory clients, ILogger<GeviMovieProvider> logger)
+    : MovieProvider(Key, new GeviCatalog(new CatalogHttp(clients.CreateClient(Client), logger), logger), Plugin.UseGevi)
 {
     internal const string Key = "GEVI";
     internal const string Client = "GayMovieMetadata.GEVI";

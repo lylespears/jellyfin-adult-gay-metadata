@@ -2,14 +2,13 @@ using System.Net;
 using Jellyfin.Data.Enums;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
-using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Providers;
 
 namespace Jellyfin.MovieMetadata;
 
-public abstract class MovieProvider(string name, FilmCatalog catalog, ILibraryManager library, Func<bool> isEnabled)
+public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool> isEnabled)
     : IRemoteMetadataProvider<Movie, MovieInfo>, IDisposable
 {
     public string Name => name;
@@ -23,14 +22,26 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, ILibraryMa
         if (!string.IsNullOrWhiteSpace(id))
         {
             var matches = await catalog.IdentifyByIdAsync(id.Trim(), cancellationToken);
-            return matches.Select(ToSearchResult).ToArray();
+            return isEnabled() ? matches.Select(ToSearchResult).ToArray() : [];
         }
 
         if (!CanSearchByTitle(searchInfo))
             return [];
 
-        var results = await catalog.SearchAsync(searchInfo.Name.Trim(), searchInfo.Year, cancellationToken);
-        return results.Films.Select(ToSearchResult).ToArray();
+        var matchesByText = await SmartMatcher.FindAsync(catalog, searchInfo, cancellationToken);
+        if (!isEnabled()) return [];
+        var duplicates = matchesByText.Ranked.GroupBy(f => (FilmTitle.Normalize(f.Title), f.Year))
+            .Where(group => group.Count() > 1).SelectMany(group => group).Select(f => f.Id).ToHashSet();
+        return matchesByText.Ranked.Select(f =>
+        {
+            var result = ToSearchResult(f);
+            if (duplicates.Contains(f.Id))
+            {
+                var details = f.Studios.Take(1).Concat(f.Cast.Take(2)).Append(f.Id);
+                result.Name += " (" + string.Join(" · ", details) + ")";
+            }
+            return result;
+        }).ToArray();
     }
 
     public async Task<MetadataResult<Movie>> GetMetadata(MovieInfo info, CancellationToken cancellationToken)
@@ -49,20 +60,11 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, ILibraryMa
             if (!CanSearchByTitle(info))
                 return new();
 
-            var parsed = library.ParseName(info.Name);
-            var title = string.IsNullOrWhiteSpace(parsed.Name) ? info.Name : parsed.Name;
-            var year = info.Year ?? parsed.Year;
-            var candidates = await catalog.SearchAsync(title, year, cancellationToken);
-            var match = candidates.UniqueMatch(title, year);
-            if (match is null || !isEnabled())
-                return new();
-
-            film = await catalog.LookupAsync(match.Id, cancellationToken);
-            if (film is null || film.Id != match.Id || !FilmTitle.Matches(film, title, year))
-                return new();
+            var matches = await SmartMatcher.FindAsync(catalog, info, cancellationToken);
+            film = matches.Automatic;
         }
 
-        if (film is null)
+        if (film is null || !isEnabled())
             return new();
 
         var movie = new Movie
@@ -89,7 +91,7 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, ILibraryMa
     public void Dispose() => catalog.Dispose();
 
     private static bool CanSearchByTitle(MovieInfo info) =>
-        !string.IsNullOrWhiteSpace(info.Name) && info.ProviderIds?.Values.Any(value => !string.IsNullOrWhiteSpace(value)) != true;
+        (!string.IsNullOrWhiteSpace(info.Name) || !string.IsNullOrWhiteSpace(info.Path)) && info.ProviderIds?.Values.Any(value => !string.IsNullOrWhiteSpace(value)) != true;
 
     private RemoteSearchResult ToSearchResult(Film film)
     {

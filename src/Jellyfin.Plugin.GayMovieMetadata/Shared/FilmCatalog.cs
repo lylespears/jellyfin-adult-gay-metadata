@@ -16,14 +16,10 @@ public sealed record FilmSearch(IReadOnlyList<Film> Films, bool IsComplete)
 {
     public static readonly FilmSearch Empty = new([], true);
 
-    public Film? UniqueMatch(string title, int? year)
-    {
-        if (!IsComplete)
-            return null;
+    internal static readonly FilmSearch Unavailable = new([], false);
 
-        var candidates = Films.Where(f => FilmTitle.Matches(f, title, year)).Take(2).ToArray();
-        return candidates.Length == 1 ? candidates[0] : null;
-    }
+    internal FilmSearch Merge(FilmSearch other) =>
+        new(Films.Concat(other.Films).DistinctBy(f => f.Id).ToArray(), IsComplete && other.IsComplete);
 }
 
 public static partial class FilmTitle
@@ -33,12 +29,6 @@ public static partial class FilmTitle
 
     public static string Normalize(string title) =>
         Separators().Replace(title.Normalize(NormalizationForm.FormKC), " ").Trim().ToUpperInvariant();
-
-    public static bool Matches(Film film, string title, int? year)
-    {
-        var normalized = Normalize(title);
-        return normalized.Length > 0 && normalized == Normalize(film.Title) && (year is null || film.Year == year);
-    }
 }
 
 public abstract class FilmCatalog(CatalogHttp http) : IDisposable
@@ -52,5 +42,13 @@ public abstract class FilmCatalog(CatalogHttp http) : IDisposable
     }
 
     public abstract Task<FilmSearch> SearchAsync(string title, int? year, CancellationToken token);
+    internal virtual async Task<FilmSearch> FindAsync(MovieSearch query, CancellationToken token)
+    {
+        var result = FilmSearch.Empty;
+        foreach (var title in query.Titles)
+            result = result.Merge(await SearchAsync(title, query.Year, token));
+        return result;
+    }
+
     public void Dispose() => Http.Dispose();
 }

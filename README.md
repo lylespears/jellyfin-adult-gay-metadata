@@ -16,7 +16,7 @@ One plugin for Jellyfin Server **12.4** supplies two independently selectable mo
 3. Open **Dashboard → Plugins → Gay Movie Metadata → Settings**. Choose **Enable GEVI**, **Enable IAFD**, both, or neither, and save. Both start enabled on a fresh installation. Changes take effect on the next lookup. Turning a source off hides its Identify field and catalog link while preserving its saved IDs.
 4. In **Dashboard → Libraries**, open **Manage library** for a **Movies** library. Under **Metadata downloaders (Movies)**, select the sources for that library and drag them into your preferred order. Put GEVI or IAFD above TMDb if you want Jellyfin to try that source first.
 
-For manual installation, stop Jellyfin and extract the single plugin ZIP into a folder such as `plugins/Gay Movie Metadata_2.1.0.0/`. Place `meta.json`, the DLLs and `catalog.png` directly inside it. On a manual upgrade from v1, move the old GEVI and IAFD plugin folders out of the plugins directory while the server is stopped. Keep the plugin configurations directory and your catalog file. [Release downloads](https://github.com/lylespears/jellyfin-adult-gay-metadata/releases)
+For manual installation, stop Jellyfin and extract the single plugin ZIP into a folder such as `plugins/Gay Movie Metadata_2.2.0.0/`. Place `meta.json`, the DLLs and `catalog.png` directly inside it. On a manual upgrade from v1, move the old GEVI and IAFD plugin folders out of the plugins directory while the server is stopped. Keep the plugin configurations directory and your catalog file. [Release downloads](https://github.com/lylespears/jellyfin-adult-gay-metadata/releases)
 
 ## Move from the standalone plugins
 
@@ -34,11 +34,18 @@ Keep the repository above enabled. To update, run **Dashboard → Scheduled Task
 
 ## Scan or identify a movie
 
-1. Open the item in a **Movies** library and choose **⋮ → Identify**.
-2. Paste a catalog URL or ID into **GEVI ID** or **IAFD ID**. You can leave the title and year blank when searching by ID.
-3. Select **Search**, choose the matching result, then confirm to apply its metadata.
+Open a movie or a scene in a **Movies** library and choose **⋮ → Identify**. To search without an ID, use **Search** beside **GEVI ID** or **IAFD ID**, then choose the input.
 
-If the field is missing, enable the source in the plugin settings. If the field is visible but returns no results, check that the source is selected under **Metadata downloaders (Movies)** for this library.
+| Choice | What Jellyfin searches |
+| --- | --- |
+| **Movie name** | The item's current display name. Enter a different title in the dialog's **Name** field to search that title instead. |
+| **Filename** | The actual video filename. Use this when the display name is wrong or the filename includes the studio, performers or release year. |
+
+Select a result, review the title and year, then confirm with **OK** to apply it. Same-title results from the same year show available credits and the catalog ID to help you choose. The source button searches only that provider in the current library. An entered **Year** narrows the search. When you already know an ID, paste it into the provider field and use the dialog's usual **Search** button at the bottom.
+
+The inline buttons are included when Jellyfin Server 12.4 serves Jellyfin Web. Reload the Web page after updating the plugin. Separately hosted Web clients and native apps can use their ordinary Identify controls and the server-side matcher. A separately hosted 12.4 Web build can also load the included [Identify script](src/Jellyfin.Plugin.GayMovieMetadata/Web/identify.js) as a deferred script in its own Web entry page.
+
+If a provider field is missing, enable the source in the plugin settings. If a field returns no results, check **Metadata downloaders (Movies)** for that library.
 
 ### GEVI examples
 
@@ -66,14 +73,20 @@ For your own films, use the UUID or URL from the IAFD record. An older title/yea
 
 ### Automatic library scans
 
-Name movie files `Movie Title (Year).mkv` so Jellyfin can search by title and year. During a scan, GEVI searches its movie catalog and IAFD searches your local JSON catalog.
+Jellyfin's built-in **Scan Media Library** task and new-file scans use the same candidate search, ranking and detail verification as the Identify buttons. Put GEVI or IAFD first in the library's downloader order to give it the first chance to identify a new file.
 
-- `Up Front (1994).mkv` matches GEVI movie `1951` when GEVI is enabled for the library.
-- `Example Film (1994).mkv` matches the IAFD sample catalog entry when IAFD is enabled and the sample file is configured.
+| Filename | What the matcher can use |
+| --- | --- |
+| `Up Front (1994).mkv` | The title and year match GEVI movie `1951`. |
+| `Badpuppy - Ennio Guardi & Justin Conway Raw - Ennio Guardi & Justin Conway (2013).mkv` | GEVI can find the scene in Badpuppy's episode list and check its title, year and cast. The saved ID is `episode/1951`. |
+| `Example Studio - Example Film - Example Performer (1994) [1080p].mkv` | IAFD can match the [sample catalog](#configure-iafd) using the title, studio, performer and year. |
+| `Example Studio - Example Performer (1994).mkv` | Matching credits can produce suggestions in Identify. A scan needs a matching title to save an ID. |
 
-Automatic matching requires one exact title after normalizing case, spacing and punctuation, a complete set of results, and a matching year when supplied. If several titles match, open **Identify** to choose. For a manual GEVI title search, enter at least three characters. For a scene, use its URL or ID. IAFD title searches use the same local catalog.
+The matcher reads the filename, removes the extension and common release tags, and tries plausible titles. It recognizes forms such as `Studio - Title`, `Title - Cast` and `Studio - Title - Cast`, and keeps installment numbers such as *Part 2*. A generic filename such as `movie.mkv` lets the scan use Jellyfin's item name. If an unstructured filename produces a complete search with no hits, the scan can also try the item name. A filename search sends only search terms to the catalog.
 
-When a file already has a source's ID, that source refreshes from the saved record. Both sources skip title guessing when a file already has another provider's ID.
+A scan saves a unique, verified title match. When it infers a title from several filename fields, it also checks the catalog's studio or cast. A conflicting year, contradictory credits, an incomplete result page or two equally plausible records leave the item available for manual review. Identify can show those candidates for you to choose from. Existing GEVI and IAFD IDs take priority on refresh. Both providers skip automatic guessing when an item already carries another provider's ID.
+
+GEVI's public title search covers movies. The plugin can also search scene lists through a recognizable studio or performer in the filename or name. A scene title alone may have no discoverable listing. Its full GEVI scene URL still works in **GEVI ID**. IAFD searches titles and credits in your configured local JSON catalog.
 
 ### Keep both source IDs on one item
 
@@ -121,7 +134,7 @@ The packager writes one ZIP, `catalog.png` and `manifest.json` to `artifacts/`. 
 python3 scripts/package.py --base-url https://your-host.example/jellyfin-plugins
 ```
 
-The integration check uses a disposable Jellyfin 12.4 server with its bundled Web directory, FFmpeg on your path and the package in `artifacts/`. Add `--live-gevi` to exercise GEVI's live catalog or `--live-tmdb` to verify TMDb fallback. Pass `--sources GEVI` or `--sources IAFD` to start with one source enabled.
+The integration check uses a disposable Jellyfin 12.4 server with its bundled Web directory, FFmpeg on your path and the package in `artifacts/`. Add `--live-gevi` to exercise GEVI's live catalog or `--live-tmdb` to verify TMDb fallback. Pass `--sources GEVI` or `--sources IAFD` to start with one source enabled. To click the inline search buttons and confirm the resulting matches in Jellyfin Web, add `--browser` with Node.js, Playwright and Chromium installed.
 
 ```sh
 python3 tests/server_smoke.py --server /path/to/jellyfin --live-gevi

@@ -34,6 +34,9 @@ internal sealed partial class IafdCatalog(CatalogHttp http, ILogger logger, stri
     public override async Task<FilmSearch> SearchAsync(string title, int? year, CancellationToken token) =>
         (await _local.ReadAsync(CatalogPath(settings()), token)).Search(title, year);
 
+    internal override async Task<FilmSearch> FindAsync(MovieSearch query, CancellationToken token) =>
+        (await _local.ReadAsync(CatalogPath(settings()), token)).Find(query);
+
     private string CatalogPath(PluginConfiguration config) =>
         string.IsNullOrWhiteSpace(config.CatalogFile) ? defaultCatalog : config.CatalogFile.Trim();
 

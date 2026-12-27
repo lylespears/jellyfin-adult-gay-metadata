@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>2.1.0.0</Version>
-    <PackageReleaseNotes>The existing GEVI Identify field now accepts movie and scene URLs in Movies libraries. A shared numeric ID shows a movie and a scene to choose from. Refreshes and catalog links remember the selected record. Existing numeric movie IDs remain compatible.</PackageReleaseNotes>
+    <Version>2.2.0.0</Version>
+    <PackageReleaseNotes>Search by movie name or filename beside GEVI ID and IAFD ID in Jellyfin Web. Library scans use the same title, year, studio and cast matcher. GEVI can find scenes through studio and performer listings.</PackageReleaseNotes>
     <JellyfinVersion>12.4.0</JellyfinVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

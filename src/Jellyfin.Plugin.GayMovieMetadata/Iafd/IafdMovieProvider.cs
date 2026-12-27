@@ -1,13 +1,12 @@
 using Jellyfin.MovieMetadata;
 using MediaBrowser.Common.Configuration;
-using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.GayMovieMetadata;
 
-public sealed class IafdMovieProvider(IHttpClientFactory clients, ILogger<IafdMovieProvider> logger, ILibraryManager library, IApplicationPaths paths)
+public sealed class IafdMovieProvider(IHttpClientFactory clients, ILogger<IafdMovieProvider> logger, IApplicationPaths paths)
     : MovieProvider(Key, new IafdCatalog(new CatalogHttp(clients.CreateClient(Client), logger), logger,
-        Path.Combine(paths.PluginConfigurationsPath, "iafd-catalog.json"), () => Plugin.Instance!.Configuration), library, Plugin.UseIafd)
+        Path.Combine(paths.PluginConfigurationsPath, "iafd-catalog.json"), () => Plugin.Instance!.Configuration), Plugin.UseIafd)
 {
     internal const string Key = "IAFD";
     internal const string Client = "GayMovieMetadata.IAFD";
