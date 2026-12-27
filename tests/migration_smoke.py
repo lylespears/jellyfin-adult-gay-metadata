@@ -121,7 +121,7 @@ def migrate(root, args, feed):
         assert sorted(f["Key"] for f in fields if f["Key"] in ("IAFD", "GEVI")) == sorted(previous)
         if "GEVI" in previous:
             if args.live_gevi:
-                assert len(server.search(item, {"GEVI": "1951"})) == 1
+                assert len(server.search(item, {"GEVI": "https://gayeroticvideoindex.com/video/1951"})) == 1
             if not remove_early:
                 server.request("/Plugins/" + OLD_GEVI_ID, method="DELETE")
 
@@ -137,7 +137,7 @@ def migrate(root, args, feed):
         assert movie_options["MetadataFetcherOrder"] == movie_options["MetadataFetchers"] == order
         assert server.items()[filename]["ProviderIds"] == ids
         if args.live_gevi and "GEVI" in previous:
-            assert len(server.search(item, {"GEVI": "1951"})) == 1
+            assert len(server.search(item, {"GEVI": "https://gayeroticvideoindex.com/video/1951"})) == 1
         server.request(CONFIG, dict(config, EnableGevi=False, EnableIafd=False))
         assert not any(f["Key"] in ("GEVI", "IAFD") for f in server.request(f"/Items/{item['Id']}/ExternalIdInfos"))
         assert server.items()[filename]["ProviderIds"] == ids

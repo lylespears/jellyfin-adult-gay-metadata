@@ -22,8 +22,8 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, ILibraryMa
         var id = searchInfo.GetProviderId(Name);
         if (!string.IsNullOrWhiteSpace(id))
         {
-            var film = await catalog.LookupAsync(id.Trim(), cancellationToken);
-            return film is null ? [] : [ToSearchResult(film)];
+            var matches = await catalog.IdentifyByIdAsync(id.Trim(), cancellationToken);
+            return matches.Select(ToSearchResult).ToArray();
         }
 
         if (!CanSearchByTitle(searchInfo))

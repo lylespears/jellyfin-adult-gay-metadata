@@ -20,8 +20,58 @@ public class CatalogTests
         }
     }
 
-    private static CatalogHttp Transport(Handler handler) =>
-        new(new HttpClient(handler) { BaseAddress = new Uri(IafdReference.Origin) }, NullLogger.Instance);
+    private static CatalogHttp Transport(Handler handler, string origin = IafdReference.Origin) =>
+        new(new HttpClient(handler) { BaseAddress = new Uri(origin) }, NullLogger.Instance);
+
+    [Fact]
+    public async Task GeviUsesTheExplicitRecordTypeAndOffersBothForASharedNumber()
+    {
+        const string movieHtml = "<section id='data'><section><h1>Same Title</h1><table><tr><th>Released</th></tr><tr><td>2009</td></tr></table></section></section>";
+        var paths = new List<string>();
+        var handler = new Handler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            paths.Add(path);
+            return path switch
+            {
+                "/episode/42" => new(HttpStatusCode.OK) { Content = new StringContent(FilmTests.SceneHtml) },
+                "/video/42" => new(HttpStatusCode.OK) { Content = new StringContent(movieHtml) },
+                _ => new(HttpStatusCode.NotFound)
+            };
+        });
+        using var catalog = new GeviCatalog(Transport(handler, GeviCatalog.Origin), NullLogger.Instance);
+        var scene = Assert.Single(await catalog.IdentifyByIdAsync(GeviCatalog.Origin + "episode/42", default));
+        Assert.Equal("episode/42", scene.Id);
+        Assert.Equal(["/episode/42"], paths);
+        var movie = Assert.Single(await catalog.IdentifyByIdAsync(GeviCatalog.Origin + "video/42", default));
+        Assert.Equal("42", movie.Id);
+        Assert.Equal(["/episode/42", "/video/42"], paths);
+        var matches = await catalog.IdentifyByIdAsync("042", default);
+        Assert.Equal(["42", "episode/42"], matches.Select(f => f.Id));
+        Assert.Equal(["Same Title (movie)", "Same Title (scene)"], matches.Select(f => f.Title));
+        var savedMovie = Assert.IsType<Film>(await catalog.LookupAsync("42", default));
+        var savedScene = Assert.IsType<Film>(await catalog.LookupAsync("episode/42", default));
+        Assert.Equal(("42", "Same Title", 2009), (savedMovie.Id, savedMovie.Title, savedMovie.Year));
+        Assert.Equal(("episode/42", "Same Title", 2012), (savedScene.Id, savedScene.Title, savedScene.Year));
+        Assert.Equal("episode/42", GeviReference.Parse(scene.Id)!.Path);
+        Assert.Equal("video/42", GeviReference.Parse(movie.Id)!.Path);
+    }
+
+    [Fact]
+    public async Task GeviDoesNotSubstituteASceneForASavedMovieOrFollowARedirectToAnotherType()
+    {
+        var handler = new Handler(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/episode/7" => new(HttpStatusCode.OK) { Content = new StringContent(FilmTests.SceneHtml) },
+            "/video/8" => new(HttpStatusCode.Redirect) { Headers = { Location = new Uri("/episode/7", UriKind.Relative) } },
+            _ => new(HttpStatusCode.NotFound)
+        });
+        using var catalog = new GeviCatalog(Transport(handler, GeviCatalog.Origin), NullLogger.Instance);
+        Assert.Null(await catalog.LookupAsync("7", default));
+        var scene = Assert.Single(await catalog.IdentifyByIdAsync("7", default));
+        Assert.Equal(("episode/7", "Same Title"), (scene.Id, scene.Title));
+        Assert.Empty(await catalog.IdentifyByIdAsync(GeviCatalog.Origin + "video/8", default));
+    }
 
     [Theory]
     [InlineData(HttpStatusCode.Forbidden, "Denied")]

@@ -153,6 +153,7 @@ def smoke(root, args):
     manual = "Catalog Unidentified (1994)"
     disabled = "Catalog Disabled (1994)"
     tmdb_film = "A Trip to the Moon (1902)"
+    scene_file = "Unidentified GEVI Scene (1999)"
     local_films = [
         dict(id=FILM, title="Catalog First", year=1994, studios=["Test Studio"], cast=["Test Performer"], directors=["Test Director"]),
         dict(id="90000000-0000-4000-8000-000000000002", title="Catalog Twin", year=1991),
@@ -185,7 +186,7 @@ def smoke(root, args):
         if "IAFD" in wanted:
             server.add_library("IAFD movies", [known, manual, "Catalog Twin", "Catalog First (2005)"], ["IAFD"])
         if use_live:
-            server.add_library("GEVI movies", ["Up Front (1994)"], [p for p in ("GEVI", "IAFD") if p in wanted])
+            server.add_library("GEVI movies", ["Up Front (1994)", scene_file], [p for p in ("GEVI", "IAFD") if p in wanted])
         if args.live_tmdb:
             fetchers = [p for p in ("GEVI", "IAFD") if p in wanted] + ["TheMovieDb"]
             server.add_library("TMDb fallback", [tmdb_film], fetchers)
@@ -201,7 +202,7 @@ def smoke(root, args):
             if "IAFD" in wanted and (items.get(known, {}).get("ProviderIds", {}).get("IAFD") != FILM
                                      or not {manual, "Catalog Twin", "Catalog First (2005)"}.issubset(items)):
                 return False
-            if use_live and items.get("Up Front (1994)", {}).get("ProviderIds", {}).get("GEVI") != "1951":
+            if use_live and (items.get("Up Front (1994)", {}).get("ProviderIds", {}).get("GEVI") != "1951" or scene_file not in items):
                 return False
             if args.live_tmdb and items.get(tmdb_film, {}).get("ProviderIds", {}).get("Tmdb") != "775":
                 return False
@@ -232,9 +233,17 @@ def smoke(root, args):
             assert gevi["Name"] == "Up Front" and gevi["ProductionYear"] == 1994
             gevi_cast = {p["Name"] for p in gevi["People"] if p["Type"] == "Actor"}
             assert gevi_cast
-            for value in ("1951", "https://gayeroticvideoindex.com/video/1951"):
-                hits = server.search(gevi, {"GEVI": value})
-                assert len(hits) == 1 and hits[0]["ProviderIds"]["GEVI"] == "1951"
+            base = "https://gayeroticvideoindex.com/"
+            matches = {hit["ProviderIds"]["GEVI"]: hit for hit in server.search(gevi, {"GEVI": "1951"})}
+            assert set(matches) == {"1951", "episode/1951"}
+            assert matches["1951"]["Name"].endswith(" (movie)") and matches["episode/1951"]["Name"].endswith(" (scene)")
+            [movie_hit] = server.search(gevi, {"GEVI": base + "video/1951"})
+            [scene_hit] = server.search(items[scene_file], {"GEVI": base + "episode/1951"})
+            assert movie_hit["ProviderIds"]["GEVI"] == "1951" and scene_hit["ProviderIds"]["GEVI"] == "episode/1951"
+            server.apply(items[scene_file], matches["episode/1951"])
+            saved_scene = server.items()[scene_file]
+            assert saved_scene["Name"] == scene_hit["Name"] and saved_scene["ProviderIds"]["GEVI"] == "episode/1951"
+            assert any(link["Url"] == base + "episode/1951" for link in saved_scene["ExternalUrls"])
             title_hits = server.request("/Items/RemoteSearch/Movie", {
                 "ItemId": gevi["Id"], "SearchProviderName": "GEVI", "SearchInfo": {"Name": "Up Front", "Year": 1994}})
             assert any(hit["ProviderIds"]["GEVI"] == "1951" for hit in title_hits)
@@ -254,7 +263,7 @@ def smoke(root, args):
                         assert all((actor, "Actor") in credits for actor in gevi_cast)
                         assert ("Catalog Test Director", "Director") not in credits
                 print("Both IDs survived refresh and credits followed the library's provider order.", flush=True)
-            server.apply(gevi, hits[0])
+            server.apply(gevi, movie_hit)
             assert "IAFD" not in server.items()["Up Front (1994)"]["ProviderIds"]
         item = items[known] if "IAFD" in wanted else items[disabled]
         saved_ids = item.get("ProviderIds", {})
@@ -280,6 +289,14 @@ def smoke(root, args):
         local_films[0]["overview"] = "Refreshed from the edited test catalog."
         catalog.write_text(json.dumps(local_films))
         items = server.items()
+        if use_live:
+            scene = items[scene_file]
+            server.edit(scene, Name="Awaiting scene refresh")
+            server.refresh(scene)
+            refreshed = wait_for(lambda: (item if (item := server.items()[scene_file])["Name"] == scene_hit["Name"] else None),
+                                 "scene refresh from its saved GEVI ID")
+            assert refreshed["ProviderIds"]["GEVI"] == "episode/1951"
+            assert any(link["Url"] == base + "episode/1951" for link in refreshed["ExternalUrls"])
         for filename, key, value in [(manual, "IAFD", FILM), ("Up Front (1994)", "GEVI", "1951")]:
             if filename not in items:
                 continue

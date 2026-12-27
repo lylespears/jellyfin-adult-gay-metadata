@@ -12,10 +12,46 @@ public class FilmTests
     [InlineData("https://www.gayeroticvideoindex.com/video/1951/", "1951")]
     [InlineData("1951x", null)]
     [InlineData("0", null)]
-    [InlineData("https://gayeroticvideoindex.com/episode/1951", null)]
+    [InlineData("https://gayeroticvideoindex.com/episode/1951", "episode/1951")]
+    [InlineData("https://www.gayeroticvideoindex.com/episode/0042/?from=identify#record", "episode/42")]
+    [InlineData("episode/42", "episode/42")]
+    [InlineData("/episode/42", "episode/42")]
+    [InlineData("video/42", "42")]
+    [InlineData("//example.org/episode/42", null)]
+    [InlineData("episode/0", null)]
+    [InlineData("episode/42/99", null)]
+    [InlineData("https://example.org/episode/42", null)]
+    [InlineData("https://example.org@gayeroticvideoindex.com/episode/42", null)]
     [InlineData("https://gayeroticvideoindex.com/performer/1951", null)]
     [InlineData("https://example.com/video/1951", null)]
-    public void GeviReadsOnlyFilmIds(string value, string? expected) => Assert.Equal(expected, GeviCatalog.ParseId(value));
+    public void GeviKeepsMovieAndSceneIdentitiesDistinct(string value, string? expected) =>
+        Assert.Equal(expected, GeviReference.Parse(value)?.StoredId);
+
+    internal const string SceneHtml = """
+        <div id="data"><nav><a href="company/3">Navigation</a></nav><section><h1>Same Title</h1><div>
+        <div><div><a href="company/2">Scene Studio</a></div><div><span>Date:</span> 2012-07-11</div>
+        <table><thead><tr><td>Performer</td></tr></thead><tbody><tr><td><a href="performer/7">Scene Actor</a></td></tr></tbody></table>
+        <div>Found in this movie:</div><div><a href="/video/17">Parent Film</a></div></div>
+        <div><div class="text-justify wideCols-1"><p>A scene synopsis.</p></div></div></div></section></div>
+        """;
+
+    [Fact]
+    public void GeviMapsTheScenesOwnDateAndCredits()
+    {
+        var film = Assert.IsType<Film>(GeviCatalog.ParseScene(SceneHtml, "episode/42"));
+        Assert.Equal("episode/42", film.Id);
+        Assert.Equal("Same Title", film.Title);
+        Assert.Equal(new DateOnly(2012, 7, 11), film.ReleaseDate);
+        Assert.Equal(2012, film.Year);
+        Assert.Equal(["Scene Studio"], film.Studios);
+        Assert.Equal(["Scene Actor"], film.Cast);
+        Assert.Empty(film.Directors);
+        Assert.Equal("A scene synopsis.", film.Overview);
+        var yearOnly = Assert.IsType<Film>(GeviCatalog.ParseScene(SceneHtml.Replace("2012-07-11", "2012"), "episode/42"));
+        Assert.Equal(2012, yearOnly.Year);
+        Assert.Null(yearOnly.ReleaseDate);
+        Assert.Null(GeviCatalog.ParseScene("<div id='data'><section><h1>Error</h1><div>Record unavailable</div></section></div>", "episode/42"));
+    }
 
     internal const string Uuid = "77f125ae-5a13-4e8e-ae37-e9ffd665cfb3";
     internal const string Legacy = "https://www.iafd.com/title.rme/title=sample+film/year=1994/sample_film.htm";
@@ -59,6 +95,7 @@ public class FilmTests
         Assert.Equal(new Film("6", "Test & More", 1994), Assert.Single(search.Films));
         Assert.Null(search.UniqueMatch("Test & More", 1994));
         Assert.True(GeviCatalog.ParseSearch(data.Replace("Filtered\":3", "Filtered\":2"), 1994).IsComplete);
+        Assert.Empty(GeviCatalog.ParseSearch(data.Replace("/video/", "/episode/"), 1994).Films);
     }
 
     [Fact]

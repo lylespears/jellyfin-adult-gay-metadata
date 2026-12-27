@@ -45,6 +45,12 @@ public abstract class FilmCatalog(CatalogHttp http) : IDisposable
 {
     protected CatalogHttp Http { get; } = http;
     public abstract Task<Film?> LookupAsync(string input, CancellationToken token);
+    public virtual async Task<IReadOnlyList<Film>> IdentifyByIdAsync(string input, CancellationToken token)
+    {
+        var film = await LookupAsync(input, token);
+        return film is null ? [] : [film];
+    }
+
     public abstract Task<FilmSearch> SearchAsync(string title, int? year, CancellationToken token);
     public void Dispose() => Http.Dispose();
 }

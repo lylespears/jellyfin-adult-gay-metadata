@@ -12,33 +12,33 @@ internal sealed class GeviCatalog(CatalogHttp http, ILogger logger) : FilmCatalo
     internal const string Origin = "https://gayeroticvideoindex.com/";
     private static readonly string[] Columns = ["", "title", "release", "company", "line", "type", "rating", "category"];
 
-    internal static string? ParseId(string input)
+    public override async Task<IReadOnlyList<Film>> IdentifyByIdAsync(string input, CancellationToken token)
     {
-        var value = input.Trim();
-        if (Uri.TryCreate(value, UriKind.Absolute, out var url))
-        {
-            if (!HtmlFields.IsSiteUrl(url, "gayeroticvideoindex.com"))
-                return null;
-            var parts = url.AbsolutePath.TrimEnd('/').Split('/');
-            if (parts.Length != 3 || parts[1] != "video")
-                return null;
-            value = parts[2];
-        }
-        return ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
-            ? id.ToString(CultureInfo.InvariantCulture) : null;
+        if (GeviReference.CanonicalNumber(input) is not { } number)
+            return await base.IdentifyByIdAsync(input, token);
+
+        var movie = await LookupAsync(new GeviReference(number, IsScene: false), token);
+        var scene = await LookupAsync(new GeviReference(number, IsScene: true), token);
+        if (movie is null)
+            return scene is null ? [] : [scene];
+        if (scene is null)
+            return [movie];
+
+        // Only the two ambiguous Identify cards need labels. Apply and refresh fetch the original title by ID.
+        return [movie with { Title = movie.Title + " (movie)" }, scene with { Title = scene.Title + " (scene)" }];
     }
 
-    public override async Task<Film?> LookupAsync(string input, CancellationToken token)
+    public override Task<Film?> LookupAsync(string input, CancellationToken token) =>
+        GeviReference.Parse(input) is { } reference ? LookupAsync(reference, token) : Task.FromResult<Film?>(null);
+
+    private async Task<Film?> LookupAsync(GeviReference reference, CancellationToken token)
     {
-        var id = ParseId(input);
-        if (id is null)
+        var page = await Http.GetAsync(reference.Path, token);
+        if (page is null || GeviReference.Parse(page.Address.AbsoluteUri) != reference)
             return null;
-        var page = await Http.GetAsync("video/" + id, token);
-        if (page is null || ParseId(page.Address.AbsoluteUri) != id)
-            return null;
-        var film = ParseFilm(page.Text, id);
+        var film = reference.IsScene ? ParseScene(page.Text, reference.StoredId) : ParseFilm(page.Text, reference.StoredId);
         if (film is null)
-            logger.LogWarning("GEVI returned a page without a recognizable film record");
+            logger.LogWarning("GEVI returned a page without a recognizable {RecordType} record", reference.IsScene ? "scene" : "movie");
         return film;
     }
 
@@ -101,14 +101,15 @@ internal sealed class GeviCatalog(CatalogHttp http, ILogger logger) : FilmCatalo
             var link = HtmlFields.Parse(row[1].GetString()!).SelectSingleNode("//a[@href]");
             var title = HtmlFields.Text(link);
             var href = link?.GetAttributeValue("href", "");
-            if (title is null || string.IsNullOrEmpty(href) || !Uri.TryCreate(new Uri(Origin), href, out var uri) || ParseId(uri.AbsoluteUri) is not { } id)
+            if (title is null || string.IsNullOrEmpty(href) || !Uri.TryCreate(new Uri(Origin), href, out var uri)
+                || GeviReference.Parse(uri.AbsoluteUri) is not { IsScene: false } movie)
             {
                 complete = false;
                 continue;
             }
             var filmYear = ReadYear(row[2].ToString());
             if (year is null || year == filmYear)
-                films.TryAdd(id, new Film(id, title, filmYear));
+                films.TryAdd(movie.StoredId, new Film(movie.StoredId, title, filmYear));
         }
         return new FilmSearch(films.Values.ToArray(), complete);
     }
@@ -137,6 +138,35 @@ internal sealed class GeviCatalog(CatalogHttp http, ILogger logger) : FilmCatalo
             Overview = HtmlFields.Text(overview),
             Cast = Credits(cast, "performer"),
             Directors = Credits(header, "director")
+        };
+    }
+
+    internal static Film? ParseScene(string html, string id)
+    {
+        var section = HtmlFields.Parse(html).SelectSingleNode("//*[@id='data']/section[h1]");
+        var title = HtmlFields.Text(section?.SelectSingleNode("./h1"));
+        var panel = section?.SelectSingleNode("./h1/following-sibling::div[1]");
+        if (title is null || panel is null)
+            return null;
+
+        var cast = panel.SelectSingleNode(".//table[thead/tr/*[normalize-space(.)='Performer']]");
+        var dateLabel = panel.SelectSingleNode(".//span[normalize-space(.)='Date:']");
+        if (cast is null && dateLabel is null
+            && panel.SelectSingleNode(".//span[normalize-space(.)='Length:'] | .//div[normalize-space(text())='Found in this movie:']") is null)
+            return null;
+
+        var dateText = HtmlFields.Text(dateLabel?.SelectSingleNode("following-sibling::node()[normalize-space(.)!=''][1]"));
+        DateOnly? date = DateOnly.TryParseExact(dateText, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            ? parsed : null;
+        var credits = panel.SelectSingleNode("./div[1]");
+        var overview = panel.SelectSingleNode(".//div[contains(concat(' ',normalize-space(@class),' '),' wideCols-1 ')]");
+        return new Film(id, title, date?.Year ?? ReadYear(dateText))
+        {
+            ReleaseDate = date,
+            Studios = Credits(credits, "company"),
+            Cast = Credits(cast?.SelectSingleNode("./tbody"), "performer"),
+            Directors = Credits(credits, "director"),
+            Overview = HtmlFields.Text(overview)
         };
     }
 

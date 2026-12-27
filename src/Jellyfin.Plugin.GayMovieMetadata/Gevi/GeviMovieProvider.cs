@@ -14,5 +14,5 @@ public sealed class GeviMovieProvider(IHttpClientFactory clients, ILogger<GeviMo
 public sealed class GeviExternalId() : MovieExternalId(GeviMovieProvider.Key, Plugin.UseGevi)
 {
     protected override string? FilmUrl(string input) =>
-        GeviCatalog.ParseId(input) is { } id ? $"{GeviCatalog.Origin}video/{id}" : null;
+        GeviReference.Parse(input) is { } reference ? GeviCatalog.Origin + reference.Path : null;
 }
