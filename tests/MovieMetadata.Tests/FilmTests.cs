@@ -1,6 +1,5 @@
 using Jellyfin.MovieMetadata;
-using Jellyfin.Plugin.GEVI;
-using Jellyfin.Plugin.IAFD;
+using Jellyfin.Plugin.GayMovieMetadata;
 using Xunit;
 
 namespace MovieMetadata.Tests;

@@ -5,7 +5,7 @@ using Jellyfin.MovieMetadata;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
 
-namespace Jellyfin.Plugin.GEVI;
+namespace Jellyfin.Plugin.GayMovieMetadata;
 
 internal sealed class GeviCatalog(CatalogHttp http, ILogger logger) : FilmCatalog(http)
 {

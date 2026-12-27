@@ -1,25 +1,36 @@
-# GEVI and IAFD movie providers for Jellyfin
+# Gay Movie Metadata for Jellyfin
 
 <img src="assets/catalog.png" alt="Rainbow filmstrip folded into a catalog card" width="320">
 
-Two independently installable metadata providers for Jellyfin Server **12.4**. Each adds a field to the stock **Identify** and **Edit Metadata** dialogs, a metadata downloader for movie libraries, and a catalog link on matched movies. They import title, release year or date, synopsis, studios, cast and directors when the source supplies them. This release handles film records and text metadata.
+One plugin for Jellyfin Server **12.4** supplies two independently selectable movie metadata sources, **GEVI** and **IAFD**. Each has its own **Identify** field, library downloader and catalog link. The sources import title, release year or date, synopsis, studios, cast and directors when available.
 
 ## Install on your server
 
-1. Open **Dashboard → Plugins → Repositories** and add a repository named **GEVI and IAFD**. Paste this URL in the repository URL field.
+1. Open **Dashboard → Plugins → Repositories** and add a repository named **Gay Movie Metadata**. Existing users can keep their current repository entry.
 
    ```text
    https://github.com/lylespears/jellyfin-adult-gay-metadata/releases/latest/download/manifest.json
    ```
 
-2. Open the plugin **Catalog**, install **GEVI**, **IAFD**, or both, then restart Jellyfin.
-3. In **Dashboard → Libraries**, open **Manage library** for the intended **Movies** library. Under **Metadata downloaders (Movies)**, enable the providers you want and drag them into your preferred order. Put GEVI or IAFD above TMDb if you want Jellyfin to try that source first. Review the same setting in your other movie libraries if you want to limit where the providers run.
+2. Open **Catalog**, install **Gay Movie Metadata**, and restart Jellyfin.
+3. Open **Dashboard → Plugins → Gay Movie Metadata → Settings**. Choose **Enable GEVI**, **Enable IAFD**, both, or neither, and save. Both start enabled on a fresh installation. Changes take effect on the next lookup. Turning a source off hides its Identify field and catalog link while preserving its saved IDs.
+4. In **Dashboard → Libraries**, open **Manage library** for a **Movies** library. Under **Metadata downloaders (Movies)**, select the sources for that library and drag them into your preferred order. Put GEVI or IAFD above TMDb if you want Jellyfin to try that source first.
 
-For a manual install, download the ZIPs you want from the [GitHub releases](https://github.com/lylespears/jellyfin-adult-gay-metadata/releases). Stop Jellyfin and extract each ZIP to its own folder under the server's plugins directory, such as `plugins/GEVI_1.0.1.0/` or `plugins/IAFD_1.0.1.0/`. Each folder should contain its own `meta.json`, DLLs and `catalog.png`. In the official Docker image the plugins directory is usually `/config/plugins`. Start Jellyfin and enable the downloaders in your library as described above.
+For manual installation, stop Jellyfin and extract the single plugin ZIP into a folder such as `plugins/Gay Movie Metadata_2.0.0.0/`. Place `meta.json`, the DLLs and `catalog.png` directly inside it. On a manual upgrade from v1, move the old GEVI and IAFD plugin folders out of the plugins directory while the server is stopped. Keep the plugin configurations directory and your catalog file. [Release downloads](https://github.com/lylespears/jellyfin-adult-gay-metadata/releases)
+
+## Move from the standalone plugins
+
+| Installed now | One-time change in Jellyfin Web |
+| --- | --- |
+| **IAFD** | Run **Dashboard → Scheduled Tasks → Update Plugins** and restart. Gay Movie Metadata takes IAFD's place and imports its catalog path and website preference. |
+| **GEVI** | Install **Gay Movie Metadata** from the catalog, uninstall the old **GEVI** plugin, then restart. Select the sources you want in the combined settings. |
+| **Both** | Run **Update Plugins** to update IAFD, uninstall the old **GEVI** plugin, then restart. Open the combined settings and enable both sources if desired. |
+
+The movie IDs and per-library downloader order keep their original `GEVI` and `IAFD` keys. You can keep your existing matches. An IAFD-only upgrade leaves GEVI off. If standalone GEVI is still active during the transition, it handles GEVI requests until you uninstall it and restart. The combined settings page shows a notice in that case.
 
 ## Update from Jellyfin Web
 
-Keep the repository above enabled. Jellyfin's **Update Plugins** task checks for newer compatible versions of installed, enabled plugins with automatic updates enabled. To update now, open **Dashboard → Scheduled Tasks**, run **Update Plugins**, then restart Jellyfin to load the new version. Both providers use the same repository URL across releases.
+Keep the repository above enabled. To update, run **Dashboard → Scheduled Tasks → Update Plugins**, then restart Jellyfin. Future releases update both sources together in one package.
 
 ## Scan or identify a movie
 
@@ -31,7 +42,7 @@ Keep the repository above enabled. Jellyfin's **Update Plugins** task checks for
 
 Name files in Jellyfin's usual `Movie Title (Year).mkv` format. For example, a library scan of `Up Front (1994).mkv` matched GEVI film `1951` on a stock 12.4 server. Automatic matching requires one exact normalized title in a complete result set and the same year when supplied. An ambiguous title, year conflict or unavailable source leaves the choice open. A provider with its own saved ID refreshes from that record. Both providers skip title guessing when the movie already has another provider's ID.
 
-To pick a match yourself, open the movie's **⋮ → Identify**, paste its ID or film URL in the corresponding field, select **Search**, then choose the result and confirm. A downloader must be enabled for that movie's library to return results. Its ID field can appear as long as the plugin is installed.
+To pick a match yourself, open the movie's **⋮ → Identify**, paste its ID or film URL in the corresponding field, select **Search**, then choose the result and confirm. The global switch controls field visibility. The source also needs to be enabled in the movie's library to return results.
 
 **To keep two IDs on one movie**, enter both canonical IDs in **Edit Metadata**, save, then use **Refresh metadata**. Jellyfin 12.4 replaces the movie's provider IDs with the selected result's IDs when you apply an Identify result. Applying each provider's result in succession can therefore remove the first ID. When both providers supply credits, Jellyfin starts with the first provider's list. Later providers can add details to people already listed. Put the source whose cast and director list you prefer first.
 
@@ -39,7 +50,7 @@ To pick a match yourself, open the movie's **⋮ → Identify**, paste its ID or
 
 IAFD can serve a browser challenge to ordinary server requests. In testing it returned HTTP 403 for a known film. The plugin checks a local catalog first. Its optional website lookup handles explicit film IDs and URLs when IAFD makes the record available. Filename scans always use the local catalog. Bring your own catalog for reliable IAFD matching.
 
-Under **Dashboard → Plugins → IAFD**, enter the absolute path to a readable JSON file on the server. For a container, use the path inside the container. Leaving the field blank uses `iafd-catalog.json` in Jellyfin's plugin configurations directory. Clear the website-lookup checkbox to use the local file exclusively.
+Under **Dashboard → Plugins → Gay Movie Metadata → Settings**, enable IAFD and enter the absolute path to a readable JSON file on the server. For a container, use the path inside the container. Leaving the field blank uses `iafd-catalog.json` in Jellyfin's plugin configurations directory. Clear the website-lookup checkbox to use the local file exclusively.
 
 The file is a JSON array. Each entry requires a film UUID and a title. This example uses a fictional film and UUID to show the optional fields.
 
@@ -71,18 +82,24 @@ python3 scripts/package.py
 python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
-The packager writes both independent ZIPs, `catalog.png` and `manifest.json` to `artifacts/`. For private repository installs, pass the URL where your Jellyfin server can reach that directory, then serve those four files there. Add the resulting `manifest.json` URL under **Dashboard → Plugins → Repositories**. The default packaging URL uses loopback for same-host testing.
+The packager writes one ZIP, `catalog.png` and `manifest.json` to `artifacts/`. For private repository installs, pass the URL where your Jellyfin server can reach that directory, then serve those three files there. Add the resulting `manifest.json` URL under **Dashboard → Plugins → Repositories**. The default packaging URL uses loopback for same-host testing.
 
 ```sh
 python3 scripts/package.py --base-url https://your-host.example/jellyfin-plugins
 ```
 
-The integration check uses a disposable Jellyfin 12.4 server with its bundled Web directory, FFmpeg on your path and the ZIPs in `artifacts/`. Add `--live-gevi` to exercise GEVI's live catalog or `--live-tmdb` to verify that TMDb can still identify a movie the selected providers miss. Pass `--plugins GEVI` or `--plugins IAFD` to test either plugin on its own.
+The integration check uses a disposable Jellyfin 12.4 server with its bundled Web directory, FFmpeg on your path and the package in `artifacts/`. Add `--live-gevi` to exercise GEVI's live catalog or `--live-tmdb` to verify TMDb fallback. Pass `--sources GEVI` or `--sources IAFD` to start with one source enabled.
 
 ```sh
 python3 tests/server_smoke.py --server /path/to/jellyfin --live-gevi
 ```
 
+To check an upgrade, download the [v1.0.1 release assets](https://github.com/lylespears/jellyfin-adult-gay-metadata/releases/tag/v1.0.1) to a directory and pass it to the migration test. This starts with the v1 plugins, installs the new package through Jellyfin and checks the saved IDs, IAFD settings and library priority after restarting.
+
+```sh
+python3 tests/migration_smoke.py --server /path/to/jellyfin --previous /path/to/v1-assets
+```
+
 ## Publish a release
 
-GitHub Actions tests and packages both plugins for pull requests and pushes to `main`. To publish, update `Version` and `PackageReleaseNotes` in `Directory.Build.props`, push the commit, and push its matching version tag. For example, version `1.0.2.0` uses tag `v1.0.2`. GitHub builds the tag, publishes the tested ZIPs and artwork together, and updates the Jellyfin catalog with the new checksums and earlier versions.
+GitHub Actions tests both sources and packages the plugin for pull requests and pushes to `main`. To publish, update `Version` and `PackageReleaseNotes` in `Directory.Build.props`, push the commit, and push its matching version tag. For example, version `2.0.1.0` uses tag `v2.0.1`. GitHub publishes the tested ZIP, artwork and catalog together. The v1 standalone packages remain available in their original GitHub releases.

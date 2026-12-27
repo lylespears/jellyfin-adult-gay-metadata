@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise packaged plugins on a disposable, loopback-only Jellyfin 12.4 server."""
+"""Exercise the combined plugin on a disposable, loopback-only Jellyfin 12.4 server."""
 
 import argparse
 from contextlib import contextmanager
@@ -15,10 +15,13 @@ import time
 from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from uuid import UUID
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-IAFD = "5187a69e-723a-4a8c-971d-fe16082506e1"
+PLUGIN_ID = "5187a69e-723a-4a8c-971d-fe16082506e1"
+PLUGIN_NAME = "Gay Movie Metadata"
+CONFIG = f"/Plugins/{PLUGIN_ID}/Configuration"
 FILM = "90000000-0000-4000-8000-000000000001"
 DUAL = "90000000-0000-4000-8000-000000000004"
 
@@ -34,7 +37,7 @@ def wait_for(action, description, seconds=90):
 
 
 class Server:
-    def __init__(self, root, args):
+    def __init__(self, root, args, install_bundle=False):
         self.root = root
         self.args = args
         with socket.socket() as probe:
@@ -50,10 +53,10 @@ class Server:
             f"<PublicHttpPort>{self.port}</PublicHttpPort><EnableRemoteAccess>false</EnableRemoteAccess>"
             "<LocalNetworkAddresses><string>127.0.0.1</string></LocalNetworkAddresses>"
             "<AutoDiscovery>false</AutoDiscovery><EnableUPnP>false</EnableUPnP></NetworkConfiguration>")
-        artifacts = ROOT / "artifacts"
-        for entry in json.loads((artifacts / "manifest.json").read_text()):
-            if entry["name"] not in args.plugins:
-                continue
+        if install_bundle:
+            artifacts = ROOT / "artifacts"
+            [entry] = json.loads((artifacts / "manifest.json").read_text())
+            assert entry["name"] == PLUGIN_NAME
             version = entry["versions"][0]
             archive = artifacts / version["sourceUrl"].rsplit("/", 1)[1]
             assert hashlib.md5(archive.read_bytes(), usedforsecurity=False).hexdigest() == version["checksum"]
@@ -143,8 +146,8 @@ class Server:
 
 
 def smoke(root, args):
-    server = Server(root, args)
-    wanted = set(args.plugins)
+    server = Server(root, args, install_bundle=True)
+    wanted = set(args.sources)
     use_live = args.live_gevi and "GEVI" in wanted
     known = "Catalog First (1994)"
     manual = "Catalog Unidentified (1994)"
@@ -167,16 +170,19 @@ def smoke(root, args):
         server.request("/Startup/Complete", method="POST")
         server.login()
         plugins = server.request("/Plugins")
-        active = {p["Name"] for p in plugins if p["Status"] == "Active"} & {"GEVI", "IAFD"}
-        assert active == wanted, (active, wanted)
-        for plugin in (p for p in plugins if p["Name"] in wanted):
-            assert plugin["HasImage"]
-            with urlopen(f"{server.url}/Plugins/{plugin['Id']}/{plugin['Version']}/Image", timeout=15) as image:
-                assert image.headers.get_content_type() == "image/png"
-                assert image.read() == (ROOT / "assets" / "catalog.png").read_bytes()
+        [plugin] = [p for p in plugins if p["Status"] == "Active" and p["Name"] in {PLUGIN_NAME, "GEVI", "IAFD"}]
+        assert (plugin["Name"], UUID(plugin["Id"]), plugin["HasImage"]) == (PLUGIN_NAME, UUID(PLUGIN_ID), True)
+        with urlopen(f"{server.url}/Plugins/{plugin['Id']}/{plugin['Version']}/Image", timeout=15) as image:
+            assert image.headers.get_content_type() == "image/png"
+            assert image.read() == (ROOT / "assets" / "catalog.png").read_bytes()
+        page = server.request("/web/ConfigurationPage?name=GayMovieMetadata", as_text=True)
+        assert all(control in page for control in ("enableGevi", "enableIafd", "iafdCatalogFile"))
+        initial = server.request(CONFIG)
+        assert initial["EnableGevi"] and initial["EnableIafd"] and not initial["StandaloneGeviActive"]
+        settings = dict(EnableGevi="GEVI" in wanted, EnableIafd="IAFD" in wanted,
+                        CatalogFile=str(catalog), EnableWebsiteLookup=False)
+        server.request(CONFIG, settings)
         if "IAFD" in wanted:
-            assert "iafdCatalogFile" in server.request("/web/ConfigurationPage?name=IAFD", as_text=True)
-            server.request(f"/Plugins/{IAFD}/Configuration", {"CatalogFile": str(catalog), "EnableWebsiteLookup": False})
             server.add_library("IAFD movies", [known, manual, "Catalog Twin", "Catalog First (2005)"], ["IAFD"])
         if use_live:
             server.add_library("GEVI movies", ["Up Front (1994)"], [p for p in ("GEVI", "IAFD") if p in wanted])
@@ -250,10 +256,27 @@ def smoke(root, args):
                 print("Both IDs survived refresh and credits followed the library's provider order.", flush=True)
             server.apply(gevi, hits[0])
             assert "IAFD" not in server.items()["Up Front (1994)"]["ProviderIds"]
-        print("Passed plugin discovery, enabled-library scan, Identify and disabled-library checks.", flush=True)
+        item = items[known] if "IAFD" in wanted else items[disabled]
+        saved_ids = item.get("ProviderIds", {})
+        for gevi_on, iafd_on in ((False, False), (True, False), (False, True), (True, True)):
+            server.request(CONFIG, dict(settings, EnableGevi=gevi_on, EnableIafd=iafd_on))
+            fields = server.request(f"/Items/{item['Id']}/ExternalIdInfos")
+            keys = [f["Key"] for f in fields if f["Key"] in ("GEVI", "IAFD")]
+            assert keys.count("GEVI") == int(gevi_on) and keys.count("IAFD") == int(iafd_on)
+            if "IAFD" in wanted:
+                assert bool(server.search(item, {"IAFD": FILM})) == iafd_on
+                latest = server.request("/Items/" + item["Id"])
+                assert latest["ProviderIds"] == saved_ids
+                assert any(link["Name"] == "IAFD" for link in latest["ExternalUrls"]) == iafd_on
+            if use_live:
+                assert bool(server.search(items["Up Front (1994)"], {"GEVI": "1951"})) == gevi_on
+        server.request(CONFIG, settings)
+        print("Passed combined installation, scan, Identify, and all four live source-switch combinations.", flush=True)
 
     with server.running():
         server.login()
+        restored = server.request(CONFIG)
+        assert all(restored[key] == value for key, value in settings.items())
         local_films[0]["overview"] = "Refreshed from the edited test catalog."
         catalog.write_text(json.dumps(local_films))
         items = server.items()
@@ -276,7 +299,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", type=Path, required=True, help="Path to the Jellyfin 12.4 server executable")
     parser.add_argument("--ffmpeg", default=shutil.which("ffmpeg"))
-    parser.add_argument("--plugins", choices=["GEVI", "IAFD"], nargs="+", default=["GEVI", "IAFD"])
+    parser.add_argument("--sources", "--plugins", choices=["GEVI", "IAFD"], nargs="+", default=["GEVI", "IAFD"])
     parser.add_argument("--live-gevi", action="store_true", help="Include a live search and film lookup on GEVI")
     parser.add_argument("--live-tmdb", action="store_true", help="Verify TMDb as a fallback after the selected providers")
     options = parser.parse_args()

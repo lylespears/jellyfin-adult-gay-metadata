@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Jellyfin.MovieMetadata;
-using Jellyfin.Plugin.IAFD;
+using Jellyfin.Plugin.GayMovieMetadata;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -65,7 +65,7 @@ public class CatalogTests
         {
             var path = Path.Combine(directory.FullName, "films.json");
             var handler = new Handler(_ => throw new InvalidOperationException("Unexpected website call"));
-            var settings = new IafdConfiguration { EnableWebsiteLookup = false };
+            var settings = new PluginConfiguration { EnableWebsiteLookup = false };
             using var catalog = new IafdCatalog(Transport(handler), NullLogger.Instance, path, () => settings);
             var row = new { id = FilmTests.Uuid, title = "Sample Film", releaseDate = "1994-06-12", cast = new[] { "Actor" }, legacyUrls = new[] { FilmTests.Legacy } };
             Assert.Null(await catalog.LookupAsync(row.id, default));

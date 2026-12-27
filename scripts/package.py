@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the two Release builds, their artwork and a Jellyfin catalog."""
+"""Package Gay Movie Metadata, its artwork and a Jellyfin catalog."""
 
 import argparse
 from datetime import datetime, timezone
@@ -43,35 +43,33 @@ def main():
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     icon = (ROOT / "assets" / "catalog.png").read_bytes()
     (args.output / "catalog.png").write_bytes(icon)
-    manifest = []
-    for name in ("GEVI", "IAFD"):
-        assembly = "Jellyfin.Plugin." + name
-        project = ROOT / "src" / assembly
-        guid = re.search(r'const string PluginId = "([0-9a-f-]{36})"', (project / "Plugin.cs").read_text()).group(1)
-        description = ET.parse(project / (assembly + ".csproj")).findtext(".//Description")
-        entry = dict(guid=guid, name=name, description=description, overview=description,
-                     category="Metadata", owner="lylespears")
-        dlls = [assembly + ".dll", "Jellyfin.MovieMetadata.Core.dll", "HtmlAgilityPack.dll"]
-        meta = dict(entry, version=version, targetAbi=abi, assemblies=dlls, imagePath="catalog.png")
-        files = {dll: (project / "bin" / "Release" / framework / dll).read_bytes() for dll in dlls}
-        files["catalog.png"] = icon
-        files["meta.json"] = json_bytes(meta)
-        files["HtmlAgilityPack-LICENSE.txt"] = (ROOT / "third-party" / "HtmlAgilityPack-LICENSE.txt").read_bytes()
-        archive = args.output / f"{assembly}_{version}.zip"
-        with zipfile.ZipFile(archive, "w") as bundle:
-            for file_name, data in files.items():
-                info = zipfile.ZipInfo(file_name, (2026, 1, 1, 0, 0, 0))
-                info.compress_type = zipfile.ZIP_DEFLATED
-                info.external_attr = 0o100644 << 16
-                bundle.writestr(info, data)
-        digest = hashlib.md5(archive.read_bytes(), usedforsecurity=False).hexdigest()
-        entry["imageUrl"] = f"{base_url}/catalog.png"
-        entry["versions"] = [dict(version=version, targetAbi=abi, timestamp=stamp,
-                                  sourceUrl=f"{base_url}/{archive.name}", checksum=digest,
-                                  changelog=notes)]
-        manifest.append(entry)
-        print(archive)
-    (args.output / "manifest.json").write_bytes(json_bytes(manifest))
+    assembly = "Jellyfin.Plugin.GayMovieMetadata"
+    project = ROOT / "src" / assembly
+    plugin = (project / "Plugin.cs").read_text()
+    guid = re.search(r'const string PluginId = "([0-9a-f-]{36})"', plugin).group(1)
+    name = re.search(r'const string DisplayName = "([^"]+)"', plugin).group(1)
+    description = ET.parse(project / (assembly + ".csproj")).findtext(".//Description")
+    entry = dict(guid=guid, name=name, description=description, overview=description,
+                 category="Metadata", owner="lylespears")
+    dlls = [assembly + ".dll", "HtmlAgilityPack.dll"]
+    meta = dict(entry, version=version, targetAbi=abi, assemblies=dlls, imagePath="catalog.png")
+    files = {dll: (project / "bin" / "Release" / framework / dll).read_bytes() for dll in dlls}
+    files["catalog.png"] = icon
+    files["meta.json"] = json_bytes(meta)
+    files["HtmlAgilityPack-LICENSE.txt"] = (ROOT / "third-party" / "HtmlAgilityPack-LICENSE.txt").read_bytes()
+    archive = args.output / f"{assembly}_{version}.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        for file_name, data in files.items():
+            info = zipfile.ZipInfo(file_name, (2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o100644 << 16
+            bundle.writestr(info, data)
+    digest = hashlib.md5(archive.read_bytes(), usedforsecurity=False).hexdigest()
+    entry["imageUrl"] = f"{base_url}/catalog.png"
+    entry["versions"] = [dict(version=version, targetAbi=abi, timestamp=stamp,
+                              sourceUrl=f"{base_url}/{archive.name}", checksum=digest, changelog=notes)]
+    (args.output / "manifest.json").write_bytes(json_bytes([entry]))
+    print(archive)
 
 
 if __name__ == "__main__":

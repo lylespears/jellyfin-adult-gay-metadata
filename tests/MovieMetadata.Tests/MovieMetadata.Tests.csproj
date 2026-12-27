@@ -4,8 +4,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Jellyfin.Plugin.GEVI/Jellyfin.Plugin.GEVI.csproj" />
-    <ProjectReference Include="../../src/Jellyfin.Plugin.IAFD/Jellyfin.Plugin.IAFD.csproj" />
+    <ProjectReference Include="../../src/Jellyfin.Plugin.GayMovieMetadata/Jellyfin.Plugin.GayMovieMetadata.csproj" />
     <PackageReference Include="Jellyfin.Controller" Version="$(JellyfinVersion)" />
     <PackageReference Include="Jellyfin.Model" Version="$(JellyfinVersion)" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

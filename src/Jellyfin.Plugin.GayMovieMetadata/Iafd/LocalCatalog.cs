@@ -2,7 +2,7 @@ using System.Text.Json;
 using Jellyfin.MovieMetadata;
 using Microsoft.Extensions.Logging;
 
-namespace Jellyfin.Plugin.IAFD;
+namespace Jellyfin.Plugin.GayMovieMetadata;
 
 internal sealed class LocalCatalog(ILogger logger)
 {

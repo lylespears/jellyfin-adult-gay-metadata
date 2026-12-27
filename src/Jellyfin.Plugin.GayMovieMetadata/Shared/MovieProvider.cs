@@ -9,13 +9,16 @@ using MediaBrowser.Model.Providers;
 
 namespace Jellyfin.MovieMetadata;
 
-public abstract class MovieProvider(string name, FilmCatalog catalog, ILibraryManager library)
+public abstract class MovieProvider(string name, FilmCatalog catalog, ILibraryManager library, Func<bool> isEnabled)
     : IRemoteMetadataProvider<Movie, MovieInfo>, IDisposable
 {
     public string Name => name;
 
     public async Task<IEnumerable<RemoteSearchResult>> GetSearchResults(MovieInfo searchInfo, CancellationToken cancellationToken)
     {
+        if (!isEnabled())
+            return [];
+
         var id = searchInfo.GetProviderId(Name);
         if (!string.IsNullOrWhiteSpace(id))
         {
@@ -32,6 +35,9 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, ILibraryMa
 
     public async Task<MetadataResult<Movie>> GetMetadata(MovieInfo info, CancellationToken cancellationToken)
     {
+        if (!isEnabled())
+            return new();
+
         var id = info.GetProviderId(Name);
         Film? film;
         if (!string.IsNullOrWhiteSpace(id))
@@ -48,7 +54,7 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, ILibraryMa
             var year = info.Year ?? parsed.Year;
             var candidates = await catalog.SearchAsync(title, year, cancellationToken);
             var match = candidates.UniqueMatch(title, year);
-            if (match is null)
+            if (match is null || !isEnabled())
                 return new();
 
             film = await catalog.LookupAsync(match.Id, cancellationToken);
@@ -100,13 +106,13 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, ILibraryMa
     }
 }
 
-public abstract class MovieExternalId(string key) : IExternalId, IExternalUrlProvider
+public abstract class MovieExternalId(string key, Func<bool> isEnabled) : IExternalId, IExternalUrlProvider
 {
     public string Name => key;
     public string Key => key;
     public string ProviderName => key;
     public ExternalIdMediaType? Type => null;
-    public bool Supports(IHasProviderIds item) => item is Movie { ExtraType: null };
+    public bool Supports(IHasProviderIds item) => item is Movie { ExtraType: null } && isEnabled();
     protected abstract string? FilmUrl(string input);
 
     public IEnumerable<string> GetExternalUrls(BaseItem item)

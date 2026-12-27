@@ -14,15 +14,18 @@ def version_key(version):
 
 
 def merge_catalog(previous, current):
-    entries = {entry["guid"]: entry for entry in previous}
+    # Only advertise current packages. IAFD 1.x shares the bundle's GUID but
+    # cannot serve as an older version of the combined product.
+    history = {(entry["guid"], entry["name"]): entry for entry in previous}
+    entries = []
     for entry in current:
-        prior = entries.get(entry["guid"], {})
+        prior = history.get((entry["guid"], entry["name"]), {})
         versions = {v["version"]: v for v in prior.get("versions", [])}
         versions.update({v["version"]: v for v in entry["versions"]})
-        entries[entry["guid"]] = {
+        entries.append({
             **prior, **entry, "versions": sorted(versions.values(), key=version_key, reverse=True)
-        }
-    return list(entries.values())
+        })
+    return entries
 
 
 def get_release(repo, tag=None):
@@ -73,7 +76,7 @@ def publish():
             notes.write_text(current[0]["versions"][0]["changelog"] + "\n\n"
                              + f"[Jellyfin catalog](https://github.com/{repo}/releases/latest/download/manifest.json)"
                              + f" · [Setup guide](https://github.com/{repo}/blob/{tag}/README.md)\n")
-            release("create", tag, "--draft", "--verify-tag", "--title", f"GEVI and IAFD {tag}",
+            release("create", tag, "--draft", "--verify-tag", "--title", f"Gay Movie Metadata {tag}",
                     "--notes-file", str(notes))
         # Retrying an interrupted draft completes its attachments before the catalog goes live.
         release("upload", tag, *map(str, files), str(manifest), "--clobber")

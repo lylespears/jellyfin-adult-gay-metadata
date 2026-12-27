@@ -1,4 +1,4 @@
-name: Build and publish plugins
+name: Build and publish Gay Movie Metadata
 
 on:
   pull_request:
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
-      - name: Test both plugins
+      - name: Test both metadata sources
         run: dotnet test MovieMetadata.slnx --configuration Release
       - name: Package the tested DLLs
         run: |

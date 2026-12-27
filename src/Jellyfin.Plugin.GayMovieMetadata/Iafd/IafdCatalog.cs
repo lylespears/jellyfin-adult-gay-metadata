@@ -4,9 +4,9 @@ using HtmlAgilityPack;
 using Jellyfin.MovieMetadata;
 using Microsoft.Extensions.Logging;
 
-namespace Jellyfin.Plugin.IAFD;
+namespace Jellyfin.Plugin.GayMovieMetadata;
 
-internal sealed partial class IafdCatalog(CatalogHttp http, ILogger logger, string defaultCatalog, Func<IafdConfiguration> settings)
+internal sealed partial class IafdCatalog(CatalogHttp http, ILogger logger, string defaultCatalog, Func<PluginConfiguration> settings)
     : FilmCatalog(http)
 {
     private readonly LocalCatalog _local = new(logger);
@@ -34,7 +34,7 @@ internal sealed partial class IafdCatalog(CatalogHttp http, ILogger logger, stri
     public override async Task<FilmSearch> SearchAsync(string title, int? year, CancellationToken token) =>
         (await _local.ReadAsync(CatalogPath(settings()), token)).Search(title, year);
 
-    private string CatalogPath(IafdConfiguration config) =>
+    private string CatalogPath(PluginConfiguration config) =>
         string.IsNullOrWhiteSpace(config.CatalogFile) ? defaultCatalog : config.CatalogFile.Trim();
 
     [GeneratedRegex(@"\s*\((?<year>[0-9]{4})\)\s*$")]

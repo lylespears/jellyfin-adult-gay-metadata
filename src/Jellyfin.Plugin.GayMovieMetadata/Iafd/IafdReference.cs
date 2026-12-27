@@ -1,7 +1,7 @@
 using System.Globalization;
 using Jellyfin.MovieMetadata;
 
-namespace Jellyfin.Plugin.IAFD;
+namespace Jellyfin.Plugin.GayMovieMetadata;
 
 internal sealed record IafdReference(string Path, string? Uuid)
 {

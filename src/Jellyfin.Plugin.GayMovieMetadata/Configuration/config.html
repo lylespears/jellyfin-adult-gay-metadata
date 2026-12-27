@@ -1,11 +1,23 @@
 <!DOCTYPE html>
 <html>
-<head><title>IAFD</title></head>
+<head><title>Gay Movie Metadata</title></head>
 <body>
-<div id="iafdSettingsPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-checkbox,emby-button">
+<div id="gayMovieMetadataSettingsPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-checkbox,emby-button">
     <div data-role="content"><div class="content-primary">
-        <h1>IAFD</h1>
+        <h1>Gay Movie Metadata</h1>
         <form>
+            <h2>Movie metadata sources</h2>
+            <p>Enable the sources available to this server. Choose their order in each movie library’s metadata downloaders. Turning a source off hides its Identify field and keeps its saved IDs.</p>
+            <label class="checkboxContainer">
+                <input is="emby-checkbox" id="enableGevi" type="checkbox" />
+                <span>Enable GEVI</span>
+            </label>
+            <p id="standaloneGeviNotice" class="fieldDescription" hidden>Standalone GEVI is currently handling lookups. Uninstall the old GEVI plugin and restart Jellyfin for this switch to take effect.</p>
+            <label class="checkboxContainer">
+                <input is="emby-checkbox" id="enableIafd" type="checkbox" />
+                <span>Enable IAFD</span>
+            </label>
+            <h2>IAFD catalog</h2>
             <div class="inputContainer">
                 <input is="emby-input" id="iafdCatalogFile" type="text" label="Local catalog file" />
                 <div class="fieldDescription">Enter an absolute path on the server, or leave this blank to use iafd-catalog.json in Jellyfin’s plugin configurations directory. The catalog supplies film IDs and title matches during library scans.</div>
@@ -19,34 +31,47 @@
     </div></div>
     <script>
     (function () {
-        const page = document.querySelector('#iafdSettingsPage');
+        const page = document.querySelector('#gayMovieMetadataSettingsPage');
         const form = page.querySelector('form');
+        const gevi = page.querySelector('#enableGevi');
+        const iafd = page.querySelector('#enableIafd');
         const path = page.querySelector('#iafdCatalogFile');
         const website = page.querySelector('#iafdWebsite');
         const save = form.querySelector('button');
         const id = '5187a69e-723a-4a8c-971d-fe16082506e1';
         let config;
+        function updateIafdControls() {
+            path.disabled = !iafd.checked;
+            website.disabled = !iafd.checked;
+        }
+        iafd.addEventListener('change', updateIafdControls);
         page.addEventListener('pageshow', async () => {
             save.disabled = true;
             try {
                 config = await ApiClient.getPluginConfiguration(id);
+                gevi.checked = config.EnableGevi;
+                iafd.checked = config.EnableIafd;
                 path.value = config.CatalogFile || '';
                 website.checked = config.EnableWebsiteLookup;
+                page.querySelector('#standaloneGeviNotice').hidden = !config.StandaloneGeviActive;
+                updateIafdControls();
                 save.disabled = false;
             } catch {
-                Dashboard.alert('Could not load IAFD settings.');
+                Dashboard.alert('Could not load the plugin settings.');
             }
         });
         form.addEventListener('submit', async event => {
             event.preventDefault();
             save.disabled = true;
             try {
+                config.EnableGevi = gevi.checked;
+                config.EnableIafd = iafd.checked;
                 config.CatalogFile = path.value.trim();
                 config.EnableWebsiteLookup = website.checked;
                 const result = await ApiClient.updatePluginConfiguration(id, config);
                 Dashboard.processPluginConfigurationUpdateResult(result);
             } catch {
-                Dashboard.alert('Could not save IAFD settings.');
+                Dashboard.alert('Could not save the plugin settings.');
             } finally {
                 save.disabled = false;
             }
