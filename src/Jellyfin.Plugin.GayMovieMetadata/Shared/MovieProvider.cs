@@ -8,25 +8,26 @@ using MediaBrowser.Model.Providers;
 
 namespace Jellyfin.MovieMetadata;
 
-public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool> isEnabled)
+public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool> isEnabled, Func<string, string?>? savedActorId = null)
     : IRemoteMetadataProvider<Movie, MovieInfo>, IDisposable
 {
     public string Name => name;
+    protected bool Enabled => isEnabled();
 
     public async Task<IEnumerable<RemoteSearchResult>> GetSearchResults(MovieInfo searchInfo, CancellationToken cancellationToken)
     {
-        if (!isEnabled() || !catalog.SupportsLookup(searchInfo))
+        if (!Enabled || !catalog.SupportsLookup(searchInfo))
             return [];
 
         var id = searchInfo.GetProviderId(Name);
         if (!string.IsNullOrWhiteSpace(id))
         {
             var matches = await catalog.IdentifyByIdAsync(id.Trim(), cancellationToken);
-            return isEnabled() ? matches.Select(ToSearchResult).ToArray() : [];
+            return Enabled ? matches.Select(ToSearchResult).ToArray() : [];
         }
 
         var matchesByText = await FindMatchesAsync(searchInfo, cancellationToken);
-        if (!isEnabled()) return [];
+        if (!Enabled) return [];
         var duplicates = matchesByText.Ranked.GroupBy(f => (FilmTitle.Normalize(f.Title), f.Year))
             .Where(group => group.Count() > 1).SelectMany(group => group).Select(f => f.Id).ToHashSet();
         return matchesByText.Ranked.Select(f =>
@@ -49,7 +50,7 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool>
 
     public async Task<MetadataResult<Movie>> GetMetadata(MovieInfo info, CancellationToken cancellationToken)
     {
-        if (!isEnabled() || !catalog.SupportsLookup(info))
+        if (!Enabled || !catalog.SupportsLookup(info))
             return new();
 
         var id = info.GetProviderId(Name);
@@ -70,7 +71,7 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool>
             film = HasProviderIds(info) && !linkOnly ? null : matches.Automatic;
         }
 
-        if (film is null || !isEnabled())
+        if (film is null || !Enabled)
             return new();
 
         if (linkOnly)
@@ -90,14 +91,23 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool>
         movie.SetProviderId(Name, film.Id);
         var result = new MetadataResult<Movie> { Item = movie, HasMetadata = true, QueriedById = !string.IsNullOrWhiteSpace(id) };
         foreach (var actor in film.Cast)
-            result.AddPerson(new PersonInfo { Name = actor, Type = PersonKind.Actor });
+        {
+            var person = new PersonInfo { Name = actor, Type = PersonKind.Actor };
+            // Jellyfin shares people by name across movies. Keep a different saved identity intact.
+            if (film.ActorReferences.TryGetValue(actor, out var reference)
+                && (savedActorId?.Invoke(actor) is not { Length: > 0 } saved || saved == reference.Id))
+            {
+                person.SetProviderId(Name, reference.Id);
+                person.ImageUrl = reference.ImageUrl;
+            }
+            result.AddPerson(person);
+        }
         foreach (var director in film.Directors)
             result.AddPerson(new PersonInfo { Name = director, Type = PersonKind.Director });
         return result;
     }
 
-    // These providers publish text results and never advertise remote images.
-    public Task<HttpResponseMessage> GetImageResponse(string url, CancellationToken cancellationToken) =>
+    public virtual Task<HttpResponseMessage> GetImageResponse(string url, CancellationToken cancellationToken) =>
         Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
 
     public void Dispose() => catalog.Dispose();
@@ -124,6 +134,7 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool>
             ProductionYear = film.Year,
             PremiereDate = film.ReleaseDate?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
             Overview = film.Overview,
+            ImageUrl = film.PrimaryImageUrl,
             SearchProviderName = Name
         };
         result.SetProviderId(Name, film.Id);

@@ -16,7 +16,7 @@ One plugin for Jellyfin Server **12.4** supplies two independently selectable mo
 3. Open **Dashboard → Plugins → Gay Movie Metadata → Settings**. Choose **Enable GEVI**, **Enable IAFD**, both, or neither, and save. Both start enabled on a fresh installation. Changes take effect on the next lookup. Turning a source off hides its Identify field and catalog link while preserving its saved IDs.
 4. In **Dashboard → Libraries**, open **Manage library** for a **Movies** library. Under **Metadata downloaders (Movies)**, select the sources for that library and drag them into your preferred order. Put GEVI or IAFD above TMDb if you want Jellyfin to try that source first.
 
-For manual installation, stop Jellyfin and extract the single plugin ZIP into a folder such as `plugins/Gay Movie Metadata_2.3.0.0/`. Place `meta.json`, the DLLs and `catalog.png` directly inside it. On a manual upgrade from v1, move the old GEVI and IAFD plugin folders out of the plugins directory while the server is stopped. Keep the plugin configurations directory and any custom catalog file. [Release downloads](https://github.com/lylespears/jellyfin-adult-gay-metadata/releases)
+For manual installation, stop Jellyfin and extract the single plugin ZIP into a folder such as `plugins/Gay Movie Metadata_2.4.0.0/`. Place `meta.json`, the DLLs and `catalog.png` directly inside it. On a manual upgrade from v1, move the old GEVI and IAFD plugin folders out of the plugins directory while the server is stopped. Keep the plugin configurations directory and any custom catalog file. [Release downloads](https://github.com/lylespears/jellyfin-adult-gay-metadata/releases)
 
 ## Move from the standalone plugins
 
@@ -58,6 +58,22 @@ Since **v2.1.0**, the same **GEVI ID** field accepts full movies and individual 
 | `1951` | Both titles, labeled `(movie)` and `(scene)`. Choose the one that matches your file. | `1951` or `episode/1951`, according to your choice |
 
 For a scene file, choose the scene to get its own title, date and cast. You can see the saved ID in **⋮ → Edit Metadata**. **Refresh metadata** and the GEVI link both use that same record.
+
+### GEVI covers, cast photos and scene details
+
+Starting with **v2.4.0**, GEVI supplies these details on Identify and on library scans.
+
+| In Jellyfin | What GEVI supplies |
+| --- | --- |
+| Movie poster | The front cover from the movie's cover gallery. For example, movie `1951` has a front and a back cover. Jellyfin gets the full-size front cover as its **Primary** image. A standalone scene can use its own still when one is published. |
+| Cast and actor pages | Each credited actor gets their GEVI performer ID and profile link when GEVI identifies them unambiguously. The movie's cast gallery supplies available portraits for actors missing a picture. Refreshing an actor can also retrieve the portrait from their linked performer page. IMDb and TMDb links on a person page show other saved IDs. |
+| Movie overview | The synopsis followed by the numbered scenes in GEVI order, including the titles, credited performers and descriptions listed on the movie page. A scene listing with only a title and cast still appears. Select **Show more** to expand a long overview. |
+
+For a movie you already identified, use its saved GEVI ID to update the existing entry.
+
+1. In **Dashboard → Libraries → Manage library**, enable **GEVI** under **Image fetchers (Movies)** and move it first if you prefer its covers. Also put GEVI first under **Metadata downloaders (Movies)** if you want its synopsis and credits.
+2. Open the movie and choose **⋮ → Refresh metadata → Replace all metadata** to refresh the existing synopsis and cast using the saved GEVI ID. Leave **Replace existing images** unchecked to keep current artwork and fill missing images. This refresh also updates other unlocked metadata on that movie.
+3. If the movie already has a poster or a video thumbnail you want to change, use **⋮ → Edit images** and choose the **GEVI** front cover for **Primary**. The same image picker on an actor page can show the portrait for their saved GEVI performer ID.
 
 ### IAFD examples
 

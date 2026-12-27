@@ -107,7 +107,7 @@ class Server:
         result = self.request("/Users/AuthenticateByName", {"Username": "catalog-test", "Pw": self.password})
         self.token = result["AccessToken"]
 
-    def add_library(self, name, filenames, providers):
+    def add_library(self, name, filenames, providers, image_fetchers=()):
         directory = self.root / name
         for filename in filenames:
             movie = directory / filename
@@ -116,7 +116,7 @@ class Server:
         params = urlencode(dict(name=name, collectionType="movies", paths=str(directory), refreshLibrary="false"))
         self.request("/Library/VirtualFolders?" + params, {"LibraryOptions": {
             "EnableRealtimeMonitor": False, "TypeOptions": [{"Type": "Movie", "MetadataFetchers": providers,
-                "MetadataFetcherOrder": providers, "ImageFetchers": []}]}})
+                "MetadataFetcherOrder": providers, "ImageFetchers": image_fetchers, "ImageFetcherOrder": image_fetchers}]}})
 
     def items(self):
         data = self.request("/Items?Recursive=true&IncludeItemTypes=Movie&Fields=Path,ProviderIds,People,Studios,Overview,ExternalUrls")
@@ -203,7 +203,8 @@ def smoke(root, args):
         if "IAFD" in wanted:
             server.add_library("IAFD movies", [known, manual, structured, "Catalog Twin", "Catalog First (2005)"], ["IAFD"])
         if use_live:
-            server.add_library("GEVI movies", ["Up Front (1994)", scene_file, structured_scene], [p for p in ("GEVI", "IAFD") if p in wanted])
+            server.add_library("GEVI movies", ["Up Front (1994)", scene_file, structured_scene],
+                               [p for p in ("GEVI", "IAFD") if p in wanted], ["GEVI"])
         if args.live_tmdb:
             fetchers = [p for p in ("GEVI", "IAFD") if p in wanted] + ["TheMovieDb"]
             server.add_library("TMDb fallback", [tmdb_film], fetchers)
@@ -272,6 +273,24 @@ def smoke(root, args):
             assert set(matches) == {"1951", "episode/1951"}
             assert matches["1951"]["Name"].endswith(" (movie)") and matches["episode/1951"]["Name"].endswith(" (scene)")
             [movie_hit] = server.search(gevi, {"GEVI": base + "video/1951"})
+            def gevi_image(item):
+                path = f"/Items/{item['Id']}/RemoteImages?type=Primary&providerName=GEVI"
+                [image] = server.request(path)["Images"]
+                assert image["ProviderName"] == "GEVI" and image["Type"] == "Primary"
+                with urlopen(f"{server.url}/Items/{item['Id']}/Images/Primary", timeout=30) as saved:
+                    assert saved.headers.get_content_type().startswith("image/") and len(saved.read(128)) == 128
+                return image["Url"]
+
+            assert gevi_image(gevi) == movie_hit["ImageUrl"] == base + "images/Covers/1/video1951.jpg"
+            def pictured_actor():
+                cast = server.items()["Up Front (1994)"]["People"]
+                return next((p for p in cast if p["Type"] == "Actor" and p.get("PrimaryImageTag")), None)
+
+            actor = wait_for(pictured_actor, "cast portrait on the movie")
+            profile = server.request("/Items/" + actor["Id"])
+            performer_id = profile["ProviderIds"]["GEVI"]
+            assert any(link["Url"] == base + "performer/" + performer_id for link in profile["ExternalUrls"])
+            assert gevi_image(profile).startswith(base + "images/Stars/")
             [scene_hit] = server.search(items[scene_file], {"GEVI": base + "episode/1951"})
             assert movie_hit["ProviderIds"]["GEVI"] == "1951" and scene_hit["ProviderIds"]["GEVI"] == "episode/1951"
             server.apply(items[scene_file], matches["episode/1951"])

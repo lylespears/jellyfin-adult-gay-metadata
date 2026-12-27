@@ -109,6 +109,19 @@ public sealed class CatalogHttp(HttpClient client, ILogger logger) : IDisposable
         }
     }
 
+    internal async Task<HttpResponseMessage> GetImageAsync(Uri address, CancellationToken token)
+    {
+        if (!SameOrigin(client.BaseAddress!, address)) return new(HttpStatusCode.NotFound);
+        // This client disables redirects. Reject login pages and other non-image responses.
+        var response = await client.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, token);
+        if (response.IsSuccessStatusCode && response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant()
+            is "image/jpeg" or "image/png" or "image/webp" or "image/gif")
+            return response;
+        var status = (int)response.StatusCode >= 400 ? response.StatusCode : HttpStatusCode.NotFound;
+        response.Dispose();
+        return new(status);
+    }
+
     private void Store(string key, CatalogPage? page, TimeSpan lifetime) =>
         _cache.Set(key, page, new MemoryCacheEntryOptions
         {

@@ -2,6 +2,10 @@ using System.Net;
 using System.Text.Json;
 using Jellyfin.MovieMetadata;
 using Jellyfin.Plugin.GayMovieMetadata;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Providers;
+using MediaBrowser.Model.Entities;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -22,6 +26,136 @@ public class CatalogTests
 
     private static CatalogHttp Transport(Handler handler, string origin = IafdReference.Origin) =>
         new(new HttpClient(handler) { BaseAddress = new Uri(origin) }, NullLogger.Instance);
+
+    private const string MovieWithArtwork = """
+        <section id="data"><section><h1>Example Movie</h1>
+        <table><tr><th>Released</th></tr><tr><td>2005</td></tr></table>
+        <div id="coverContainer">
+        <img src="images/Covers/Icons/2/video42b.jpg" image="images/Covers/2/video42b.jpg">
+        <img src="images/Covers/Icons/2/video42.jpg" image='images/Covers/2/video42.jpg'subtitle="Cover">
+        </div></section><div>Cast Credits</div><div>
+        <a href="performer/17">First Actor</a><a href="performer/18">Second Actor</a>
+        <a href="performer/19">Same Name</a><a href="performer/20">Same Name</a></div>
+        <a href="performer/18"><img src="/images/Stars/performer101.jpg"></a>
+        <a href="performer/17"><img src="/images/advert.jpg"></a>
+        <p><span>Description source:</span>Catalog</p><div><p>A synopsis.</p><p>Another paragraph.</p></div>
+        <div id="scenes">
+        <div class="scene card"><div><span>Scene 1:</span> Opening</div>
+        <div><a href="performer/18">Second Actor</a>, <a href="performer/17">First Actor</a></div>
+        <div><div class="sceneText">One &amp; two.<br>Later.</div></div><div>Buy this scene</div></div>
+        <div class="scene"><div><span>Scene 2:</span> Closing</div><div><a href="performer/17">First Actor</a></div>
+        <div><div class="sceneText"><a href="episode/198"><img src="images/Episodes/episode198.jpg"></a></div></div></div>
+        </div></section>
+        """;
+
+    [Fact]
+    public async Task GeviIdentifyRefreshAndImageFetcherUseTheSameArtworkAndSceneBreakdown()
+    {
+        const string cover = GeviCatalog.Origin + "images/Covers/2/video42.jpg";
+        const string portrait = GeviCatalog.Origin + "images/Stars/performer101.jpg";
+        var handler = new Handler(request =>
+        {
+            Assert.Equal("/video/42", request.RequestUri!.AbsolutePath);
+            return new(HttpStatusCode.OK) { Content = new StringContent(MovieWithArtwork) };
+        });
+        using var provider = new GeviMovieProvider(new GeviCatalog(Transport(handler, GeviCatalog.Origin), NullLogger.Instance), () => true);
+        var info = new MovieInfo();
+        info.SetProviderId("GEVI", GeviCatalog.Origin + "video/42");
+        var hit = Assert.Single(await provider.GetSearchResults(info, default));
+        var result = await provider.GetMetadata(info, default);
+        Assert.Equal("A synopsis.\n\nAnother paragraph.\n\nScene 1: Opening — Second Actor, First Actor\n\nOne & two.\n\nLater.\n\nScene 2: Closing — First Actor", result.Item.Overview);
+        Assert.Equal(result.Item.Overview, hit.Overview);
+        Assert.Equal(cover, hit.ImageUrl);
+        var image = Assert.Single(await provider.GetImages(result.Item, default));
+        Assert.Equal(("GEVI", ImageType.Primary, cover), (image.ProviderName, image.Type, image.Url));
+        Assert.Equal(1, handler.Calls);
+        Assert.Collection(result.People,
+            first => { Assert.Equal("17", first.GetProviderId("GEVI")); Assert.Null(first.ImageUrl); },
+            second => { Assert.Equal("18", second.GetProviderId("GEVI")); Assert.Equal(portrait, second.ImageUrl); },
+            ambiguous => { Assert.Null(ambiguous.GetProviderId("GEVI")); Assert.Null(ambiguous.ImageUrl); });
+    }
+
+    [Fact]
+    public async Task GeviLooksUpTheSavedPerformerAndRespectsTheSourceSwitch()
+    {
+        const string profile = """
+            <div id="data"><section><h1>Actor</h1><img src="images/Covers/1/video5.jpg">
+            <a href="performer/99"><img src="images/Stars/performer71.jpg"></a>
+            <img src="images/Stars/performer91.jpg"></section></div>
+            """;
+        var handler = new Handler(request =>
+        {
+            Assert.Equal("/performer/17", request.RequestUri!.AbsolutePath);
+            return new(HttpStatusCode.OK) { Content = new StringContent(profile) };
+        });
+        bool enabled = true;
+        using var provider = new GeviMovieProvider(new GeviCatalog(Transport(handler, GeviCatalog.Origin), NullLogger.Instance), () => enabled);
+        var person = new Person { Name = "Actor" };
+        person.SetProviderId("Tmdb", "17");
+        Assert.Empty(await provider.GetImages(person, default));
+        person.SetProviderId("GEVI", "17");
+        enabled = false;
+        Assert.Empty(await provider.GetImages(person, default));
+        using var disabledImage = await provider.GetImageResponse(GeviCatalog.Origin + "images/Stars/performer91.jpg", default);
+        Assert.Equal(HttpStatusCode.NotFound, disabledImage.StatusCode);
+        Assert.Equal(0, handler.Calls);
+        enabled = true;
+        Assert.Equal(GeviCatalog.Origin + "images/Stars/performer91.jpg", Assert.Single(await provider.GetImages(person, default)).Url);
+        Assert.Empty(await provider.GetImages(new Movie(), default));
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task GeviKeepsAnExistingDifferentPerformerWithTheSameName()
+    {
+        var handler = new Handler(_ => new(HttpStatusCode.OK) { Content = new StringContent(MovieWithArtwork) });
+        using var provider = new GeviMovieProvider(new GeviCatalog(Transport(handler, GeviCatalog.Origin), NullLogger.Instance),
+            () => true, name => name == "Second Actor" ? "300" : null);
+        var info = new MovieInfo();
+        info.SetProviderId("GEVI", "42");
+        var result = await provider.GetMetadata(info, default);
+        var actor = Assert.Single(result.People, p => p.Name == "Second Actor");
+        Assert.Null(actor.GetProviderId("GEVI"));
+        Assert.Null(actor.ImageUrl);
+    }
+
+    [Fact]
+    public async Task GeviServesOnlyCatalogImageFilesWithAnImageContentType()
+    {
+        var handler = new Handler(request =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
+            response.Content.Headers.ContentType = new(request.RequestUri!.AbsolutePath.EndsWith("ok.jpg") ? "image/jpeg" : "text/html");
+            return response;
+        });
+        using var provider = new GeviMovieProvider(new GeviCatalog(Transport(handler, GeviCatalog.Origin), NullLogger.Instance), () => true);
+        foreach (var badUrl in new[] { "https://example.org/images/Stars/photo.jpg", GeviCatalog.Origin + "video/42", GeviCatalog.Origin + "images/logo.gif" })
+        {
+            using var rejected = await provider.GetImageResponse(badUrl, default);
+            Assert.Equal(HttpStatusCode.NotFound, rejected.StatusCode);
+        }
+        Assert.Equal(0, handler.Calls);
+        using var html = await provider.GetImageResponse(GeviCatalog.Origin + "images/Stars/bad.jpg", default);
+        Assert.Equal(HttpStatusCode.NotFound, html.StatusCode);
+        using var image = await provider.GetImageResponse(GeviCatalog.Origin + "images/Covers/1/ok.jpg", default);
+        Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+        Assert.Equal("image/jpeg", image.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(new byte[] { 1, 2, 3 }, await image.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public void GeviCanUseSceneDetailsAloneAndFallsBackToTheFrontThumbnail()
+    {
+        var page = MovieWithArtwork.Replace("image='images/Covers/2/video42.jpg'", "image='https://example.org/poster.jpg'")
+            .Replace("Description source:", "No synopsis");
+        var film = GeviCatalog.ParseFilm(page, "42")!;
+        Assert.StartsWith("Scene 1: Opening", film.Overview);
+        Assert.Equal(GeviCatalog.Origin + "images/Covers/Icons/2/video42.jpg", film.PrimaryImageUrl);
+        var scene = GeviCatalog.ParseScene(FilmTests.SceneHtml.Replace("A scene synopsis.",
+            "<img src='images/Episodes/episode42b.jpg'>A scene synopsis."), "episode/42")!;
+        Assert.Equal(GeviCatalog.Origin + "images/Episodes/episode42b.jpg", scene.PrimaryImageUrl);
+        Assert.Equal("7", scene.ActorReferences["Scene Actor"].Id);
+    }
 
     [Fact]
     public async Task GeviUsesTheExplicitRecordTypeAndOffersBothForASharedNumber()

@@ -89,7 +89,7 @@ internal sealed partial class GeviCatalog(CatalogHttp http, ILogger logger) : Fi
 
     internal static Film? ParseFilm(string html, string id)
     {
-        var data = HtmlFields.Parse(html).SelectSingleNode("//section[@id='data']");
+        var data = HtmlFields.Parse(html).SelectSingleNode("//*[@id='data']");
         var header = data?.SelectSingleNode(".//section[.//h1]");
         var title = HtmlFields.Text(header?.SelectSingleNode(".//h1"));
         var table = header?.SelectSingleNode(".//table[.//th[normalize-space()='Released']]");
@@ -108,8 +108,10 @@ internal sealed partial class GeviCatalog(CatalogHttp http, ILogger logger) : Fi
         return new Film(id, title, year)
         {
             Studios = studios,
-            Overview = HtmlFields.Text(overview),
+            Overview = MovieOverview(overview, data.SelectSingleNode(".//*[@id='scenes']")),
+            PrimaryImageUrl = MovieCover(header, id),
             Cast = Credits(cast, "performer"),
+            ActorReferences = ActorReferences(cast, data),
             Directors = Credits(header, "director")
         };
     }
@@ -133,14 +135,36 @@ internal sealed partial class GeviCatalog(CatalogHttp http, ILogger logger) : Fi
             ? parsed : null;
         var credits = panel.SelectSingleNode("./div[1]");
         var overview = panel.SelectSingleNode(".//div[contains(concat(' ',normalize-space(@class),' '),' wideCols-1 ')]");
+        var castRows = cast?.SelectSingleNode("./tbody");
         return new Film(id, title, date?.Year ?? ReadYear(dateText))
         {
             ReleaseDate = date,
             Studios = Credits(credits, "company"),
-            Cast = Credits(cast?.SelectSingleNode("./tbody"), "performer"),
+            Cast = Credits(castRows, "performer"),
+            ActorReferences = ActorReferences(castRows, panel),
             Directors = Credits(credits, "director"),
-            Overview = HtmlFields.Text(overview)
+            Overview = HtmlFields.Paragraphs(overview),
+            PrimaryImageUrl = FirstImage(panel.Descendants("img"), "Episodes")
         };
+    }
+
+    private static string? MovieOverview(HtmlNode? synopsis, HtmlNode? scenes)
+    {
+        var sections = new List<string>();
+        if (HtmlFields.Paragraphs(synopsis) is { } description) sections.Add(description);
+        if (scenes is not null)
+        {
+            foreach (var scene in scenes.Elements("div").Where(node => node.HasClass("scene")))
+            {
+                var heading = HtmlFields.Text(scene.SelectSingleNode("./div[1]"));
+                var cast = string.Join(", ", Credits(scene.SelectSingleNode("./div[2]"), "performer"));
+                if (cast.Length > 0) heading = heading is null ? cast : $"{heading} — {cast}";
+                if (heading is not null) sections.Add(heading);
+                var body = scene.Descendants("div").FirstOrDefault(node => node.HasClass("sceneText"));
+                if (HtmlFields.Paragraphs(body) is { } notes) sections.Add(notes);
+            }
+        }
+        return sections.Count > 0 ? string.Join("\n\n", sections) : null;
     }
 
     private static string[] Credits(HtmlNode? section, string type)

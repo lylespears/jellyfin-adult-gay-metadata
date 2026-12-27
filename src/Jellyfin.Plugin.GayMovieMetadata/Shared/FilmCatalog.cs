@@ -1,15 +1,21 @@
+using System.Collections.ObjectModel;
 using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Jellyfin.MovieMetadata;
 
+public sealed record ActorReference(string Id, string? ImageUrl);
+
 public sealed record Film(string Id, string Title, int? Year)
 {
     public DateOnly? ReleaseDate { get; init; }
     public string? Overview { get; init; }
+    public string? PrimaryImageUrl { get; init; }
     public IReadOnlyList<string> Aliases { get; init; } = [];
     public IReadOnlyList<string> Studios { get; init; } = [];
     public IReadOnlyList<string> Cast { get; init; } = [];
+    public IReadOnlyDictionary<string, ActorReference> ActorReferences { get; init; } =
+        ReadOnlyDictionary<string, ActorReference>.Empty;
     public IReadOnlyList<string> Directors { get; init; } = [];
 }
 
