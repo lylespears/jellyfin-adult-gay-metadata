@@ -2,7 +2,7 @@
 
 <img src="assets/catalog.png" alt="Rainbow filmstrip folded into a catalog card" width="320">
 
-One plugin for Jellyfin Server **12.4** supplies two independently selectable movie metadata sources, **GEVI** and **IAFD**. Each has its own **Identify** field, library downloader and catalog link. The sources import title, release year or date, synopsis, studios, cast and directors when available.
+One plugin for Jellyfin Server **12.4** supplies two independently selectable movie metadata sources, **GEVI** and **IAFD**. Each has its own **Identify** field, library downloader and catalog link. The sources import title, release year or date, synopsis, studios, cast and directors when available. [Usage examples](#scan-or-identify-a-movie)
 
 ## Install on your server
 
@@ -34,19 +34,50 @@ Keep the repository above enabled. To update, run **Dashboard → Scheduled Task
 
 ## Scan or identify a movie
 
-| | GEVI | IAFD |
+1. Open the item in a **Movies** library and choose **⋮ → Identify**.
+2. Paste a catalog URL or ID into **GEVI ID** or **IAFD ID**. You can leave the title and year blank when searching by ID.
+3. Select **Search**, choose the matching result, then confirm to apply its metadata.
+
+If the field is missing, enable the source in the plugin settings. If the field is visible but returns no results, check that the source is selected under **Metadata downloaders (Movies)** for this library.
+
+### GEVI examples
+
+Since **v2.1.0**, the same **GEVI ID** field accepts full movies and individual scenes. GEVI uses the number `1951` for two different records. Pasting the full URL selects which one to look up.
+
+| Paste into **GEVI ID** | What Identify returns | Saved GEVI ID |
 | --- | --- | --- |
-| Automatic scan | Searches the GEVI movie catalog using the filename title and year. | Searches the local JSON catalog by title and year. |
-| Identify by ID | Paste a GEVI movie URL (`/video/…`), a scene URL (`/episode/…`), or a number. A URL selects its exact record. When a number belongs to both a movie and a scene, Identify labels both results. | Paste a film UUID or a `https://www.iafd.com/title.rme/id=…` film URL. A legacy title/year URL also works when the catalog maps it to a UUID or the website supplies one. |
-| Identify by title | Offers candidates from the GEVI movie search for titles of at least three characters. | Offers candidates from the local catalog. |
+| `https://gayeroticvideoindex.com/video/1951` | The movie *Up Front* (1994) | `1951` |
+| `https://gayeroticvideoindex.com/episode/1951` | The scene *Ennio Guardi & Justin Conway Raw* (2013) | `episode/1951` |
+| `1951` | Both titles, labeled `(movie)` and `(scene)`. Choose the one that matches your file. | `1951` or `episode/1951`, according to your choice |
 
-Name files in Jellyfin's usual `Movie Title (Year).mkv` format. For example, a library scan of `Up Front (1994).mkv` matched GEVI film `1951` on a stock 12.4 server. Automatic matching requires one exact normalized title in a complete result set and the same year when supplied. An ambiguous title, year conflict or unavailable source leaves the choice open. A provider with its own saved ID refreshes from that record. Both providers skip title guessing when the movie already has another provider's ID.
+For a scene file, choose the scene to get its own title, date and cast. You can see the saved ID in **⋮ → Edit Metadata**. **Refresh metadata** and the GEVI link both use that same record.
 
-To pick a match yourself, open **⋮ → Identify**, paste the URL or ID in the source's field, select **Search**, then choose the result and confirm. The global switch controls field visibility. The source also needs to be enabled in the movie's library to return results.
+### IAFD examples
 
-**For individual scenes in a Movies library**, paste the scene URL into the same **GEVI ID** field used for full movies. The selected scene supplies its own title, date and credits. In **Edit Metadata**, a GEVI scene is saved as `episode/<number>` and a GEVI movie as its number. Refresh and the external catalog link use that exact record. Filename-based scanning continues to search the movie catalog.
+With the sample JSON catalog loaded, each of these inputs finds the fictional *Example Film* (1994) and saves its film UUID. [Configure the sample catalog](#configure-iafd)
 
-**To keep two IDs on one movie**, enter both canonical IDs in **Edit Metadata**, save, then use **Refresh metadata**. Jellyfin 12.4 replaces the movie's provider IDs with the selected result's IDs when you apply an Identify result. Applying each provider's result in succession can therefore remove the first ID. When both providers supply credits, Jellyfin starts with the first provider's list. Later providers can add details to people already listed. Put the source whose cast and director list you prefer first.
+| Input | Paste into **IAFD ID** |
+| --- | --- |
+| Film UUID | `90000000-0000-4000-8000-000000000001` |
+| Film URL | `https://www.iafd.com/title.rme/id=90000000-0000-4000-8000-000000000001` |
+| Older title/year URL listed in the sample catalog | `https://www.iafd.com/title.rme/title=example+film/year=1994` |
+
+For your own films, use the UUID or URL from the IAFD record. An older title/year URL works when your catalog or the website can resolve it to a film UUID.
+
+### Automatic library scans
+
+Name movie files `Movie Title (Year).mkv` so Jellyfin can search by title and year. During a scan, GEVI searches its movie catalog and IAFD searches your local JSON catalog.
+
+- `Up Front (1994).mkv` matches GEVI movie `1951` when GEVI is enabled for the library.
+- `Example Film (1994).mkv` matches the IAFD sample catalog entry when IAFD is enabled and the sample file is configured.
+
+Automatic matching requires one exact title after normalizing case, spacing and punctuation, a complete set of results, and a matching year when supplied. If several titles match, open **Identify** to choose. For a manual GEVI title search, enter at least three characters. For a scene, use its URL or ID. IAFD title searches use the same local catalog.
+
+When a file already has a source's ID, that source refreshes from the saved record. Both sources skip title guessing when a file already has another provider's ID.
+
+### Keep both source IDs on one item
+
+If you know both IDs for the same item, enter them together in **⋮ → Edit Metadata**, save, then select **Refresh metadata**. Applying a second **Identify** result in Jellyfin 12.4 replaces the item's provider IDs with those from the second result. When both sources supply credits, put the source whose cast and director list you prefer first in the library's downloader order. Later providers can add details to people already listed.
 
 ## Configure IAFD
 
