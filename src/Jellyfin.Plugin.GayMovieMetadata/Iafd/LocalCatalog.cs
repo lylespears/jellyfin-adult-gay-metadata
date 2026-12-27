@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Json;
 using Jellyfin.MovieMetadata;
+using MediaBrowser.Model.Entities;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.GayMovieMetadata;
@@ -17,6 +19,22 @@ internal sealed class LocalCatalog(ILogger logger)
         private readonly Dictionary<string, Film> _byId = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Film> _byLegacy = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<(string Title, Film Film)> _titles = [];
+        private readonly Dictionary<string, Film?> _tmdb = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Film?> _imdb = new(StringComparer.Ordinal);
+
+        internal Film? MatchExternalIds(IHasProviderIds ids)
+        {
+            if (IafdCatalog.IsGeviScene(ids)) return null;
+            var tmdb = ids.GetProviderId("Tmdb")?.Trim();
+            var imdb = ids.GetProviderId("Imdb")?.Trim();
+            var byTmdb = int.TryParse(tmdb, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0
+                ? _tmdb.GetValueOrDefault(number.ToString(CultureInfo.InvariantCulture)) : null;
+            var digits = imdb?.StartsWith("tt", StringComparison.OrdinalIgnoreCase) == true ? imdb[2..] : imdb;
+            var byImdb = !string.IsNullOrEmpty(digits) && digits.All(char.IsAsciiDigit) ? _imdb.GetValueOrDefault("tt" + digits) : null;
+            if (string.IsNullOrEmpty(tmdb)) return byImdb;
+            if (string.IsNullOrEmpty(imdb)) return byTmdb;
+            return byTmdb is not null && byImdb?.Id == byTmdb.Id ? byTmdb : null;
+        }
 
         internal Film? Find(IafdReference reference) => reference.Uuid is { } id
             ? _byId.GetValueOrDefault(id) : _byLegacy.GetValueOrDefault(reference.Path);
@@ -28,7 +46,7 @@ internal sealed class LocalCatalog(ILogger logger)
                 return FilmSearch.Empty;
             var hits = _titles.Where(entry => entry.Title.Contains(query, StringComparison.Ordinal) && (year is null || entry.Film.Year == year))
                 .OrderByDescending(entry => entry.Title == query)
-                .Take(51).Select(entry => entry.Film).ToArray();
+                .Select(entry => entry.Film).DistinctBy(f => f.Id).Take(51).ToArray();
             return new FilmSearch(hits.Take(50).ToArray(), hits.Length <= 50);
         }
 
@@ -44,7 +62,7 @@ internal sealed class LocalCatalog(ILogger logger)
                 .Where(entry => (entry.Title.Length >= 4 && input.Contains(" " + entry.Title + " ", StringComparison.Ordinal))
                     || (query.Parts.Count >= 2 && entry.Film.Cast.Any(a => people.Contains(FilmTitle.Normalize(a)))
                         && (people.Count >= 2 || entry.Film.Studios.Any(s => FilmTitle.Normalize(s) == studio))))
-                .Select(entry => entry.Film).Take(51).ToArray();
+                .Select(entry => entry.Film).DistinctBy(f => f.Id).Take(51).ToArray();
             return result.Merge(new FilmSearch(suggestions.Take(50).ToArray(), suggestions.Length <= 50));
         }
 
@@ -58,11 +76,14 @@ internal sealed class LocalCatalog(ILogger logger)
             var film = new Film(id, row.Title.Trim(), row.Year ?? row.ReleaseDate?.Year)
             {
                 ReleaseDate = row.ReleaseDate, Overview = row.Overview?.Trim(),
-                Studios = Clean(row.Studios), Cast = Clean(row.Cast), Directors = Clean(row.Directors)
+                Studios = Clean(row.Studios), Cast = Clean(row.Cast), Directors = Clean(row.Directors), Aliases = Clean(row.Aliases)
             };
             if (!_byId.TryAdd(id, film))
                 throw new InvalidDataException("Duplicate film UUID.");
-            _titles.Add((FilmTitle.Normalize(film.Title), film));
+            foreach (var title in film.Aliases.Prepend(film.Title).Select(FilmTitle.Normalize).Where(t => t.Length > 0).Distinct())
+                _titles.Add((title, film));
+            AddExternalIds(_tmdb, row.TmdbIds, film);
+            AddExternalIds(_imdb, row.ImdbIds, film);
             foreach (var alias in Clean(row.LegacyUrls))
             {
                 if (IafdReference.Parse(alias) is not { Uuid: null } legacy)
@@ -73,12 +94,24 @@ internal sealed class LocalCatalog(ILogger logger)
             }
         }
 
+        private static void AddExternalIds(Dictionary<string, Film?> index, string?[]? ids, Film film)
+        {
+            foreach (var id in Clean(ids))
+                if (!index.TryAdd(id, film) && index[id]?.Id != film.Id)
+                    index[id] = null; // Shared external IDs cannot identify a unique film.
+        }
+
         private static string[] Clean(string?[]? values) => (values ?? [])
             .Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     internal sealed record Row(string? Id, string? Title, int? Year, DateOnly? ReleaseDate, string? Overview,
-        string?[]? Studios, string?[]? Cast, string?[]? Directors, string?[]? LegacyUrls);
+        string?[]? Studios, string?[]? Cast, string?[]? Directors, string?[]? LegacyUrls)
+    {
+        public string?[]? TmdbIds { get; init; }
+        public string?[]? ImdbIds { get; init; }
+        public string?[]? Aliases { get; init; }
+    }
 
     internal async Task<Snapshot> ReadAsync(string path, CancellationToken token)
     {

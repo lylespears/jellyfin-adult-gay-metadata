@@ -99,7 +99,7 @@ internal sealed partial class MovieSearch
     private static partial Regex GenericFilename();
 }
 
-internal sealed record SearchMatches(IReadOnlyList<Film> Ranked, Film? Automatic);
+internal sealed record SearchMatches(IReadOnlyList<Film> Ranked, Film? Automatic, bool FromExternalId = false);
 
 internal static class SmartMatcher
 {
@@ -146,7 +146,18 @@ internal static class SmartMatcher
 
     private static Candidate Score(MovieSearch query, Film film)
     {
-        var title = FilmTitle.Normalize(film.Title);
+        var best = ScoreTitle(query, film, FilmTitle.Normalize(film.Title));
+        foreach (var alias in film.Aliases)
+        {
+            var candidate = ScoreTitle(query, film, FilmTitle.Normalize(alias));
+            if (candidate.Score > best.Score || (candidate.Score == best.Score && candidate.Eligible && !best.Eligible))
+                best = candidate;
+        }
+        return best;
+    }
+
+    private static Candidate ScoreTitle(MovieSearch query, Film film, string title)
+    {
         var whole = title.Length > 0 && title == FilmTitle.Normalize(query.Text);
         var exact = whole || query.Titles.Any(t => FilmTitle.Normalize(t) == title);
         var input = " " + FilmTitle.Normalize(query.Text) + " ";

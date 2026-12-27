@@ -2,11 +2,12 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using Jellyfin.MovieMetadata;
+using MediaBrowser.Model.Entities;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.GayMovieMetadata;
 
-internal sealed partial class IafdCatalog(CatalogHttp http, ILogger logger, string defaultCatalog, Func<PluginConfiguration> settings)
+internal sealed partial class IafdCatalog(CatalogHttp http, ILogger logger, string defaultCatalog, Func<PluginConfiguration> settings, WikidataIndex? index = null)
     : FilmCatalog(http)
 {
     private readonly LocalCatalog _local = new(logger);
@@ -18,7 +19,7 @@ internal sealed partial class IafdCatalog(CatalogHttp http, ILogger logger, stri
             return null;
         var config = settings();
         var snapshot = await _local.ReadAsync(CatalogPath(config), token);
-        var localFilm = snapshot.Find(reference);
+        var localFilm = snapshot.Find(reference) ?? (await ManagedAsync(config, token))?.Find(reference);
         if (localFilm is not null || !config.EnableWebsiteLookup)
             return localFilm;
 
@@ -31,11 +32,34 @@ internal sealed partial class IafdCatalog(CatalogHttp http, ILogger logger, stri
         return film;
     }
 
-    public override async Task<FilmSearch> SearchAsync(string title, int? year, CancellationToken token) =>
-        (await _local.ReadAsync(CatalogPath(settings()), token)).Search(title, year);
+    public override Task<FilmSearch> SearchAsync(string title, int? year, CancellationToken token) =>
+        SearchBothAsync(s => s.Search(title, year), token);
 
-    internal override async Task<FilmSearch> FindAsync(MovieSearch query, CancellationToken token) =>
-        (await _local.ReadAsync(CatalogPath(settings()), token)).Find(query);
+    internal override Task<FilmSearch> FindAsync(MovieSearch query, CancellationToken token) =>
+        SearchBothAsync(s => s.Find(query), token);
+
+    private async Task<FilmSearch> SearchBothAsync(Func<LocalCatalog.Snapshot, FilmSearch> search, CancellationToken token)
+    {
+        var config = settings();
+        var local = search(await _local.ReadAsync(CatalogPath(config), token));
+        var managed = await ManagedAsync(config, token);
+        return managed is null ? local : local.Merge(search(managed));
+    }
+
+    internal static bool IsGeviScene(IHasProviderIds ids) =>
+        ids.GetProviderId("GEVI") is { Length: > 0 } gevi && GeviReference.Parse(gevi) is { IsScene: true };
+
+    internal override bool SupportsLookup(IHasProviderIds ids) => !IsGeviScene(ids);
+
+    internal override async Task<Film?> MatchExternalIdsAsync(IHasProviderIds ids, CancellationToken token)
+    {
+        if (IsGeviScene(ids) || (string.IsNullOrWhiteSpace(ids.GetProviderId("Tmdb")) && string.IsNullOrWhiteSpace(ids.GetProviderId("Imdb"))))
+            return null;
+        return (await ManagedAsync(settings(), token))?.MatchExternalIds(ids);
+    }
+
+    private Task<LocalCatalog.Snapshot?> ManagedAsync(PluginConfiguration config, CancellationToken token) =>
+        config.EnableWikidataIndex && index is not null ? index.GetAsync(token) : Task.FromResult<LocalCatalog.Snapshot?>(null);
 
     private string CatalogPath(PluginConfiguration config) =>
         string.IsNullOrWhiteSpace(config.CatalogFile) ? defaultCatalog : config.CatalogFile.Trim();

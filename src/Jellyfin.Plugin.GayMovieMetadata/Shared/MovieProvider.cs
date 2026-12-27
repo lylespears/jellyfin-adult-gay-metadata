@@ -15,7 +15,7 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool>
 
     public async Task<IEnumerable<RemoteSearchResult>> GetSearchResults(MovieInfo searchInfo, CancellationToken cancellationToken)
     {
-        if (!isEnabled())
+        if (!isEnabled() || !catalog.SupportsLookup(searchInfo))
             return [];
 
         var id = searchInfo.GetProviderId(Name);
@@ -25,16 +25,19 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool>
             return isEnabled() ? matches.Select(ToSearchResult).ToArray() : [];
         }
 
-        if (!CanSearchByTitle(searchInfo))
-            return [];
-
-        var matchesByText = await SmartMatcher.FindAsync(catalog, searchInfo, cancellationToken);
+        var matchesByText = await FindMatchesAsync(searchInfo, cancellationToken);
         if (!isEnabled()) return [];
         var duplicates = matchesByText.Ranked.GroupBy(f => (FilmTitle.Normalize(f.Title), f.Year))
             .Where(group => group.Count() > 1).SelectMany(group => group).Select(f => f.Id).ToHashSet();
         return matchesByText.Ranked.Select(f =>
         {
             var result = ToSearchResult(f);
+            if (matchesByText.FromExternalId && !searchInfo.IsAutomated)
+            {
+                foreach (var key in new[] { "Tmdb", "Imdb" })
+                    if (searchInfo.GetProviderId(key) is { Length: > 0 } reference)
+                        result.SetProviderId(key, reference);
+            }
             if (duplicates.Contains(f.Id))
             {
                 var details = f.Studios.Take(1).Concat(f.Cast.Take(2)).Append(f.Id);
@@ -46,27 +49,36 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool>
 
     public async Task<MetadataResult<Movie>> GetMetadata(MovieInfo info, CancellationToken cancellationToken)
     {
-        if (!isEnabled())
+        if (!isEnabled() || !catalog.SupportsLookup(info))
             return new();
 
         var id = info.GetProviderId(Name);
         Film? film;
+        bool linkOnly;
         if (!string.IsNullOrWhiteSpace(id))
         {
             film = await catalog.LookupAsync(id.Trim(), cancellationToken);
+            if (film is null) return new();
+            var external = await catalog.MatchExternalIdsAsync(info, cancellationToken);
+            if (external is not null && external.Id != film.Id) return new();
+            linkOnly = external is not null;
         }
         else
         {
-            if (!CanSearchByTitle(info))
-                return new();
-
-            var matches = await SmartMatcher.FindAsync(catalog, info, cancellationToken);
-            film = matches.Automatic;
+            var matches = await FindMatchesAsync(info, cancellationToken);
+            linkOnly = matches.FromExternalId;
+            film = HasProviderIds(info) && !linkOnly ? null : matches.Automatic;
         }
 
         if (film is null || !isEnabled())
             return new();
 
+        if (linkOnly)
+        {
+            var linked = new Movie();
+            linked.SetProviderId(Name, film.Id);
+            return new MetadataResult<Movie> { Item = linked, HasMetadata = true, QueriedById = true };
+        }
         var movie = new Movie
         {
             Name = film.Title,
@@ -90,8 +102,19 @@ public abstract class MovieProvider(string name, FilmCatalog catalog, Func<bool>
 
     public void Dispose() => catalog.Dispose();
 
-    private static bool CanSearchByTitle(MovieInfo info) =>
-        (!string.IsNullOrWhiteSpace(info.Name) || !string.IsNullOrWhiteSpace(info.Path)) && info.ProviderIds?.Values.Any(value => !string.IsNullOrWhiteSpace(value)) != true;
+    private async Task<SearchMatches> FindMatchesAsync(MovieInfo info, CancellationToken token)
+    {
+        if (HasProviderIds(info))
+        {
+            var exact = await catalog.MatchExternalIdsAsync(info, token);
+            if (exact is not null) return new([exact], exact, FromExternalId: true);
+            if (info.IsAutomated) return new([], null);
+        }
+        return await SmartMatcher.FindAsync(catalog, info, token);
+    }
+
+    private static bool HasProviderIds(MovieInfo info) =>
+        info.ProviderIds?.Values.Any(value => !string.IsNullOrWhiteSpace(value)) == true;
 
     private RemoteSearchResult ToSearchResult(Film film)
     {

@@ -7,6 +7,7 @@ public sealed record Film(string Id, string Title, int? Year)
 {
     public DateOnly? ReleaseDate { get; init; }
     public string? Overview { get; init; }
+    public IReadOnlyList<string> Aliases { get; init; } = [];
     public IReadOnlyList<string> Studios { get; init; } = [];
     public IReadOnlyList<string> Cast { get; init; } = [];
     public IReadOnlyList<string> Directors { get; init; } = [];
@@ -42,6 +43,9 @@ public abstract class FilmCatalog(CatalogHttp http) : IDisposable
     }
 
     public abstract Task<FilmSearch> SearchAsync(string title, int? year, CancellationToken token);
+    internal virtual bool SupportsLookup(MediaBrowser.Model.Entities.IHasProviderIds ids) => true;
+    internal virtual Task<Film?> MatchExternalIdsAsync(MediaBrowser.Model.Entities.IHasProviderIds ids, CancellationToken token) =>
+        Task.FromResult<Film?>(null);
     internal virtual async Task<FilmSearch> FindAsync(MovieSearch query, CancellationToken token)
     {
         var result = FilmSearch.Empty;

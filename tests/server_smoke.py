@@ -198,7 +198,7 @@ def smoke(root, args):
         initial = server.request(CONFIG)
         assert initial["EnableGevi"] and initial["EnableIafd"] and not initial["StandaloneGeviActive"]
         settings = dict(EnableGevi="GEVI" in wanted, EnableIafd="IAFD" in wanted,
-                        CatalogFile=str(catalog), EnableWebsiteLookup=False)
+                        CatalogFile=str(catalog), EnableWebsiteLookup=False, EnableWikidataIndex=False)
         server.request(CONFIG, settings)
         if "IAFD" in wanted:
             server.add_library("IAFD movies", [known, manual, structured, "Catalog Twin", "Catalog First (2005)"], ["IAFD"])

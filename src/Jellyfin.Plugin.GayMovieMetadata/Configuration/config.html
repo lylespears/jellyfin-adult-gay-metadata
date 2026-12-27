@@ -6,8 +6,8 @@
     <div data-role="content"><div class="content-primary">
         <h1>Gay Movie Metadata</h1>
         <form>
-            <h2>Movie metadata sources</h2>
-            <p>Enable the sources available to this server. Choose their order in each movie library’s metadata downloaders. Turning a source off hides its Identify field and keeps its saved IDs.</p>
+            <h2>Server-wide movie metadata sources</h2>
+            <p>These switches control which ID fields appear in Identify. Each source also needs to be selected in the movie library’s metadata downloaders to return results. After saving, reopen Identify.</p>
             <label class="checkboxContainer">
                 <input is="emby-checkbox" id="enableGevi" type="checkbox" />
                 <span>Enable GEVI</span>
@@ -17,15 +17,23 @@
                 <input is="emby-checkbox" id="enableIafd" type="checkbox" />
                 <span>Enable IAFD</span>
             </label>
-            <h2>IAFD catalog</h2>
+            <h2>IAFD film lookup</h2>
+            <label class="checkboxContainer">
+                <input is="emby-checkbox" id="enableWikidata" type="checkbox" />
+                <span>Automatically download and refresh the Wikidata film index</span>
+            </label>
+            <p class="fieldDescription">Search titles and filenames on this server using public IAFD film IDs and credits from Wikidata. Existing TMDb or IMDb matches can gain an IAFD link. GEVI supplies scene metadata.</p>
+            <details>
+            <summary>Optional catalog and website lookup</summary>
             <div class="inputContainer">
-                <input is="emby-input" id="iafdCatalogFile" type="text" label="Local catalog file" />
-                <div class="fieldDescription">Enter an absolute path on the server, or leave this blank to use iafd-catalog.json in Jellyfin’s plugin configurations directory. The catalog supplies film IDs and title matches during library scans.</div>
+                <input is="emby-input" id="iafdCatalogFile" type="text" label="Additional local catalog file" />
+                <div class="fieldDescription">Existing catalogs still work. Leave this blank for automatic lookup, or enter the absolute path to your own catalog on the server.</div>
             </div>
             <label class="checkboxContainer">
                 <input is="emby-checkbox" id="iafdWebsite" type="checkbox" />
-                <span>Look up film IDs on IAFD when the local catalog has no record</span>
+                <span>Also try the IAFD website for an explicitly entered film ID or URL</span>
             </label>
+            </details>
             <button is="emby-button" type="submit" class="raised button-submit block" disabled>Save</button>
         </form>
     </div></div>
@@ -35,12 +43,14 @@
         const form = page.querySelector('form');
         const gevi = page.querySelector('#enableGevi');
         const iafd = page.querySelector('#enableIafd');
+        const wikidata = page.querySelector('#enableWikidata');
         const path = page.querySelector('#iafdCatalogFile');
         const website = page.querySelector('#iafdWebsite');
         const save = form.querySelector('button');
         const id = '5187a69e-723a-4a8c-971d-fe16082506e1';
         let config;
         function updateIafdControls() {
+            wikidata.disabled = !iafd.checked;
             path.disabled = !iafd.checked;
             website.disabled = !iafd.checked;
         }
@@ -51,6 +61,7 @@
                 config = await ApiClient.getPluginConfiguration(id);
                 gevi.checked = config.EnableGevi;
                 iafd.checked = config.EnableIafd;
+                wikidata.checked = config.EnableWikidataIndex;
                 path.value = config.CatalogFile || '';
                 website.checked = config.EnableWebsiteLookup;
                 page.querySelector('#standaloneGeviNotice').hidden = !config.StandaloneGeviActive;
@@ -66,6 +77,7 @@
             try {
                 config.EnableGevi = gevi.checked;
                 config.EnableIafd = iafd.checked;
+                config.EnableWikidataIndex = wikidata.checked;
                 config.CatalogFile = path.value.trim();
                 config.EnableWebsiteLookup = website.checked;
                 const result = await ApiClient.updatePluginConfiguration(id, config);

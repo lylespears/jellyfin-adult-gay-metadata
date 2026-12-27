@@ -3,6 +3,7 @@ using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Net;
 using MediaBrowser.Controller.Providers;
+using MediaBrowser.Model.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
@@ -14,8 +15,13 @@ internal sealed class IdentifySearchConvention : IActionModelConvention
 {
     public void Apply(ActionModel action)
     {
-        if (action.Controller.ControllerName == "ItemLookup" && action.ActionName == "GetMovieRemoteSearchResults")
+        if (action.Controller.ControllerName != "ItemLookup") return;
+        if (action.ActionName is "GetMovieRemoteSearchResults" or "ApplySearchCriteria")
+            action.Filters.Add(new TypeFilterAttribute(typeof(IafdLinkFilter)));
+        if (action.ActionName == "GetMovieRemoteSearchResults")
             action.Filters.Add(new TypeFilterAttribute(typeof(IdentifySearchFilter)));
+        if (action.ActionName is "GetMovieRemoteSearchResults" or "ApplySearchCriteria")
+            action.Filters.Add(new TypeFilterAttribute(typeof(IafdCrossReferenceFilter)));
     }
 }
 
@@ -52,15 +58,25 @@ internal sealed class IdentifySearchFilter(ILibraryManager library, IAuthorizati
 
         // Jellyfin's own search now selects this library's enabled provider, renders its results and confirms Apply.
         var typedName = query.SearchInfo.Name;
+        var explicitId = query.SearchInfo.GetProviderId(mode[0]);
         var useFilename = mode[1] == "Filename";
         query.SearchProviderName = mode[0];
         query.IncludeDisabledProviders = false;
         query.SearchInfo = new MovieInfo
         {
+            IsAutomated = false,
             Name = useFilename ? null : string.IsNullOrWhiteSpace(typedName) ? movie.Name : typedName,
             Path = useFilename ? movie.Path : null,
             Year = query.SearchInfo.Year ?? (useFilename || string.IsNullOrWhiteSpace(typedName) ? movie.ProductionYear : null)
         };
+        if (!string.IsNullOrWhiteSpace(explicitId))
+            query.SearchInfo.SetProviderId(mode[0], explicitId);
+        if (mode[0] == "IAFD")
+        {
+            foreach (var key in new[] { "GEVI", "Tmdb", "Imdb" })
+                if (movie.GetProviderId(key) is { Length: > 0 } value)
+                    query.SearchInfo.SetProviderId(key, value);
+        }
         await next();
     }
 }

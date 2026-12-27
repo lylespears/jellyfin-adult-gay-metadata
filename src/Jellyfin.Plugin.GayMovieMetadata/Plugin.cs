@@ -19,8 +19,9 @@ public sealed class PluginConfiguration : BasePluginConfiguration
 {
     public bool EnableGevi { get; set; } = true;
     public bool EnableIafd { get; set; } = true;
+    public bool EnableWikidataIndex { get; set; } = true;
     public string CatalogFile { get; set; } = "";
-    public bool EnableWebsiteLookup { get; set; } = true;
+    public bool EnableWebsiteLookup { get; set; }
 
     [XmlIgnore]
     public bool StandaloneGeviActive => Plugin.Instance?.StandaloneGeviActive == true;
@@ -87,6 +88,8 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection services, IServerApplicationHost applicationHost)
     {
         services.AddTransient<IStartupFilter, IdentifyWebStartup>();
+        services.AddSingleton<WikidataIndex>();
+        WikidataIndex.RegisterHttp(services);
         services.Configure<MvcOptions>(options => options.Conventions.Add(new IdentifySearchConvention()));
         CatalogHttp.Register(services, GeviMovieProvider.Client, GeviCatalog.Origin);
         CatalogHttp.Register(services, IafdMovieProvider.Client, IafdReference.Origin);
